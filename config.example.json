@@ -1,0 +1,126 @@
+{
+    "translate_hotkey": "Ctrl+Shift+S",
+    "mark_key": "o",
+    "providers": {
+        "Mistral": {
+            "api_key": "",
+            "selected_model": "mistral-large-latest"
+        },
+        "OpenAI": {
+            "api_key": "",
+            "selected_model": "gpt-4o-mini"
+        },
+        "DeepSeek": {
+            "api_key": "",
+            "selected_model": "deepseek-chat"
+        },
+        "Claude": {
+            "api_key": "",
+            "selected_model": "claude-3-5-haiku-20241022"
+        },
+        "Gemini": {
+            "api_key": "",
+            "selected_model": "gemini-2.0-flash"
+        },
+        "Groq": {
+            "api_key": "",
+            "selected_model": "llama-3.3-70b-versatile"
+        },
+        "OpenRouter": {
+            "api_key": "",
+            "selected_model": "deepseek/deepseek-chat"
+        },
+        "Ollama (Local)": {
+            "api_key": "",
+            "selected_model": "llama3"
+        },
+        "LM Studio (Local)": {
+            "api_key": "",
+            "selected_model": "local-model"
+        }
+    },
+    "custom_providers": {},
+    "provider_models": {
+        "Mistral": [
+            "mistral-large-latest",
+            "mistral-small-latest",
+            "open-mistral-7b"
+        ],
+        "OpenAI": [
+            "gpt-4o",
+            "gpt-4o-mini",
+            "gpt-3.5-turbo"
+        ],
+        "DeepSeek": [
+            "deepseek-chat",
+            "deepseek-reasoner"
+        ],
+        "Claude": [
+            "claude-3-5-haiku-20241022",
+            "claude-3-5-sonnet-20241022",
+            "claude-3-opus-20240229"
+        ],
+        "Gemini": [
+            "gemini-2.0-flash",
+            "gemini-1.5-flash",
+            "gemini-1.5-pro"
+        ],
+        "Groq": [
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+            "mixtral-8x7b-32768"
+        ],
+        "OpenRouter": [
+            "deepseek/deepseek-chat",
+            "anthropic/claude-3.5-sonnet",
+            "openai/gpt-4o",
+            "google/gemini-2.0-flash-exp:free"
+        ],
+        "Ollama (Local)": [
+            "llama3",
+            "mistral",
+            "qwen2.5",
+            "phi3"
+        ],
+        "LM Studio (Local)": [
+            "local-model",
+            "qwen2.5-7b-instruct",
+            "llama-3.2-3b-instruct"
+        ]
+    },
+    "custom_languages": {},
+    "theme": {
+        "bg": "#0f0f1a",
+        "bg2": "#1a1a2e",
+        "bg3": "#16213e",
+        "accent": "#6c63ff",
+        "accent2": "#5a52e0",
+        "fg": "#e8e8f0",
+        "last_provider": "Mistral",
+        "last_language": "English",
+        "font_family": "Segoe UI",
+        "font_size": 10,
+        "corner_radius": 10,
+        "accent_fade": true,
+        "card_transparency": false,
+        "bg_card_opacity": 0.85,
+        "sidebar_position": "left"
+    },
+    "custom_prompts": {},
+    "custom_presets": {},
+    "selected_prompt_name": "Default Translation",
+    "use_custom_prompt": false,
+    "translation_timeout_seconds": 15,
+    "enable_ai_vision": false,
+    "auto_translate_interval_seconds": 2.0,
+    "auto_translate_overlay_opacity": 0.88,
+    "auto_translate_ghost_mode": false,
+    "overlay_button_size": "Normal",
+    "context_config": {
+        "mode": "off",
+        "character_name": "",
+        "notes": "",
+        "character_perspective": "",
+        "window_size": 5
+    }
+}

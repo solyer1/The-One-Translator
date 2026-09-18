@@ -1,0 +1,140 @@
+<Window x:Class="TheOneTranslator.Views.Dialogs.SessionDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Session Manager"
+        Height="540" Width="720"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F0F1A"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#6C63FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="🗂 Chat &amp; Translation Sessions" FontSize="18" FontWeight="Bold" Foreground="#00E5A0"/>
+            <TextBlock Text="Create, rename, switch, or export conversation histories." Foreground="#8888AA" FontSize="12" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Content: Left List, Right Message History -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sessions List -->
+            <Border Grid.Column="0" Background="#151525" CornerRadius="10" Padding="12" BorderBrush="#252545" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- New Session -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewSessionBox" ToolTip="New session name..."/>
+                        <Button Grid.Column="1" Content="+" Click="OnNewSessionClicked" Style="{StaticResource ModernBtn}" Margin="6,0,0,0" Padding="10,4"/>
+                    </Grid>
+
+                    <!-- ListBox -->
+                    <ListBox Grid.Row="1" x:Name="SessionsListBox" SelectionChanged="OnSessionSelected"
+                             Background="Transparent" BorderThickness="0" Foreground="#E8E8F0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Padding="6,4" FontSize="13"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Session Action Buttons -->
+                    <StackPanel Grid.Row="2" Orientation="Vertical" Margin="0,10,0,0">
+                        <Button Content="Switch to Selected" Click="OnSwitchClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="0,0,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Content="Rename" Click="OnRenameClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,3,0"/>
+                            <Button Grid.Column="1" Content="Delete" Click="OnDeleteClicked" Style="{StaticResource ModernBtn}" Background="#FF5F6D" Margin="3,0,0,0"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Messages History Preview -->
+            <Border Grid.Column="2" Background="#151525" CornerRadius="10" Padding="14" BorderBrush="#252545" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" x:Name="HistoryHeader" Text="Session History" FontWeight="SemiBold" Margin="0,0,0,10" Foreground="#6C63FF"/>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="MessagesItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#1A1A2E" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" BorderBrush="#282845" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Role}" FontWeight="Bold" FontSize="11" Foreground="#00E5A0"/>
+                                            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12" Foreground="#E8E8F0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                        <Button Content="✨ Auto-Summarize with AI" Click="OnAutoSummarizeClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" Margin="0,0,8,0"/>
+                        <Button Content="Clear History" Click="OnClearHistoryClicked" Style="{StaticResource ModernBtn}" Background="#352535" Margin="0,0,8,0"/>
+                        <Button Content="Export to TXT" Click="OnExportClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <Button Grid.Row="2" Content="Close" Click="OnCloseClicked" Style="{StaticResource ModernBtn}" HorizontalAlignment="Right" Margin="0,14,0,0"/>
+    </Grid>
+</Window>

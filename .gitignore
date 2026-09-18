@@ -1,0 +1,42 @@
+# User configuration and secrets (DO NOT COMMIT)
+config.json
+**/config.json
+sessions.json
+**/sessions.json
+*.env
+*.env.*
+*.secret
+
+# .NET / C# Build Artifacts
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.userosscache
+*.suo
+*.userprefs
+*.sln.docstates
+.vs/
+.vscode/
+
+# Python Build & Bytecode Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.spec.bak
+*.egg-info/
+
+# Logs and Debug Captures
+*.log
+coords_debug.log
+target.png
+*.tmp
+*.bak
+
+# Windows thumbnail caches
+Thumbs.db
+ehthumbs.db
+Desktop.ini

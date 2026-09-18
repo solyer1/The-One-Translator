@@ -1,0 +1,890 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using TheOneTranslator.Core;
+using TheOneTranslator.Models;
+using TheOneTranslator.Services;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+
+namespace TheOneTranslator.Views
+{
+    public partial class AutoTranslateOverlayWindow : Window
+    {
+        private readonly AutoTranslateService _autoTranslateService;
+        private readonly Action _onRequestRetarget;
+        private readonly ConfigService? _configService;
+        private readonly DispatcherTimer _topmostKeepAliveTimer;
+
+        private bool _isGhostMode = false;
+        private bool _isLensMode = true; // Default to Google Lens in-place mode
+        private bool _isTranslationHidden = false; // Peek original text toggle
+        private bool _isCenterAligned = false;
+        private string _buttonSize = "Normal"; // "Normal", "Large", "Extra Large"
+        private double _lensFontSizeOffset = 0;
+        private List<OcrTextSegment>? _lastSegments;
+        private string _lastDirectTranslation = "";
+        private int _maskMode = 0; // 0 = solid dark, 1 = translucent scrim, 2 = clear text-only
+        private double _toolbarHeight = 27;
+        private Rect _lastDipRect;
+
+        public bool IsGhostMode => _isGhostMode;
+        public bool IsLensMode => _isLensMode;
+        public bool IsTranslationHidden => _isTranslationHidden;
+        public string ButtonSize => _buttonSize;
+        public event Action<bool>? GhostModeChanged;
+
+        public AutoTranslateOverlayWindow(AutoTranslateService autoTranslateService, Rect dipRect, Action onRequestRetarget, ConfigService? configService = null)
+        {
+            InitializeComponent();
+            _autoTranslateService = autoTranslateService;
+            _onRequestRetarget = onRequestRetarget;
+            _configService = configService;
+
+            if (_configService != null && !string.IsNullOrWhiteSpace(_configService.Config.OverlayButtonSize))
+            {
+                _buttonSize = _configService.Config.OverlayButtonSize;
+            }
+
+            PositionOverRegion(dipRect);
+            SetButtonSize(_buttonSize);
+            UpdateModeVisuals();
+
+            // Hook service events
+            _autoTranslateService.StatusChanged += OnStatusChanged;
+            _autoTranslateService.TranslationCompleted += OnTranslationCompleted;
+            _autoTranslateService.SegmentsUpdated += OnSegmentsUpdated;
+            _autoTranslateService.ErrorOccurred += OnErrorOccurred;
+
+            // Setup continuous topmost keep-alive timer for games like Genshin Impact
+            _topmostKeepAliveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            _topmostKeepAliveTimer.Tick += (s, e) =>
+            {
+                var helper = new WindowInteropHelper(this);
+                if (helper.Handle != IntPtr.Zero)
+                {
+                    NativeMethods.ForceTopmost(helper.Handle);
+                }
+            };
+
+            SourceInitialized += (s, e) =>
+            {
+                var helper = new WindowInteropHelper(this);
+                NativeMethods.SetupOverlayStyles(helper.Handle);
+                NativeMethods.ExcludeFromCapture(helper.Handle);
+                _topmostKeepAliveTimer.Start();
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SyncMonitoredRegion));
+            };
+
+            Closed += (s, e) =>
+            {
+                _topmostKeepAliveTimer.Stop();
+                _autoTranslateService.StatusChanged -= OnStatusChanged;
+                _autoTranslateService.TranslationCompleted -= OnTranslationCompleted;
+                _autoTranslateService.SegmentsUpdated -= OnSegmentsUpdated;
+                _autoTranslateService.ErrorOccurred -= OnErrorOccurred;
+                _autoTranslateService.Stop();
+            };
+        }
+
+        public void PositionOverRegion(Rect dipRect)
+        {
+            _lastDipRect = dipRect;
+            bool placeToolbarAbove = dipRect.Top >= _toolbarHeight + 4;
+
+            if (placeToolbarAbove)
+            {
+                // Toolbar floats right above the text area
+                Left = dipRect.Left;
+                Top = dipRect.Top - _toolbarHeight;
+                Width = Math.Max(220, dipRect.Width);
+                Height = dipRect.Height + _toolbarHeight;
+
+                Grid.SetRow(ToolbarBorder, 0);
+                Grid.SetRow(TextAreaContainer, 1);
+                ToolbarRow.Height = new GridLength(_toolbarHeight);
+                TextAreaRow.Height = new GridLength(dipRect.Height);
+            }
+            else
+            {
+                // Near top edge of monitor: place toolbar below the text area
+                Left = dipRect.Left;
+                Top = dipRect.Top;
+                Width = Math.Max(220, dipRect.Width);
+                Height = dipRect.Height + _toolbarHeight;
+
+                Grid.SetRow(TextAreaContainer, 0);
+                Grid.SetRow(ToolbarBorder, 1);
+                ToolbarRow.Height = new GridLength(dipRect.Height);
+                TextAreaRow.Height = new GridLength(_toolbarHeight);
+            }
+        }
+
+        private void OnStatusChanged(string status)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                StatusLabel.Text = status;
+                string hexColor = status switch
+                {
+                    "MONITORING" => "#00E5A0",
+                    "TRANSLATING..." => "#FFD166",
+                    "PAUSED" => "#FF9900",
+                    "STOPPED" => "#FF5F6D",
+                    _ => "#00F0FF"
+                };
+                var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hexColor));
+                StatusLabel.Foreground = brush;
+                StatusDot.Foreground = brush;
+            });
+        }
+
+        private void OnTranslationCompleted(string original, string translated)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _lastDirectTranslation = translated;
+                TranslatedTextBlock.Text = translated;
+                if (!_isTranslationHidden && _isLensMode && (_lastSegments == null || _lastSegments.Count == 0))
+                {
+                    RenderLensSegments();
+                }
+            });
+        }
+
+        private void OnErrorOccurred(string error)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                StatusLabel.Text = "ERROR";
+                var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF5F6D"));
+                StatusLabel.Foreground = brush;
+                StatusDot.Foreground = brush;
+            });
+        }
+
+        private void OnToolbarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == MouseButtonState.Pressed && !_isGhostMode)
+            {
+                NativeMethods.DragWindow(this);
+                SyncMonitoredRegion();
+            }
+        }
+
+        private void OnTextMaskMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == MouseButtonState.Pressed && !_isGhostMode)
+            {
+                NativeMethods.DragWindow(this);
+                SyncMonitoredRegion();
+            }
+        }
+
+        private void OnSegmentsUpdated(List<OcrTextSegment> segments)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _lastSegments = segments;
+                if (!_isTranslationHidden && _isLensMode)
+                {
+                    RenderLensSegments();
+                }
+            });
+        }
+
+        private void RenderLensSegments()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(RenderLensSegments);
+                return;
+            }
+
+            if (!_isLensMode || _isTranslationHidden)
+            {
+                LensCanvas.Children.Clear();
+                return;
+            }
+
+            LensCanvas.Children.Clear();
+
+            if (_lastSegments != null && _lastSegments.Count > 0)
+            {
+                int physW = _autoTranslateService.MonitoredRegion.Width;
+                int physH = _autoTranslateService.MonitoredRegion.Height;
+
+                if (physW <= 0 || physH <= 0 || TextAreaContainer.ActualWidth <= 0 || TextAreaContainer.ActualHeight <= 0)
+                {
+                    var dpi = VisualTreeHelper.GetDpi(this);
+                    physW = (int)Math.Max(1, TextAreaContainer.ActualWidth * dpi.DpiScaleX);
+                    physH = (int)Math.Max(1, TextAreaContainer.ActualHeight * dpi.DpiScaleY);
+                }
+
+                double scaleX = physW > 0 ? (TextAreaContainer.ActualWidth / physW) : 1.0;
+                double scaleY = physH > 0 ? (TextAreaContainer.ActualHeight / physH) : 1.0;
+
+                Brush pillBg = _maskMode switch
+                {
+                    0 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814")), // 96% dark solid
+                    1 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814")), // 72% dark scrim
+                    _ => Brushes.Transparent // 0% transparent (subtitles only)
+                };
+
+                foreach (var seg in _lastSegments)
+                {
+                    if (string.IsNullOrWhiteSpace(seg.TranslatedText)) continue;
+
+                    double left = seg.X * scaleX;
+                    double top = seg.Y * scaleY;
+                    double width = seg.Width * scaleX;
+                    double height = seg.Height * scaleY;
+
+                    // Google Lens padding: slightly expand pill bounding box by 4px horizontally and 2px vertically
+                    const double padX = 4.0;
+                    const double padY = 2.0;
+
+                    double pillLeft = Math.Max(0, left - padX);
+                    double pillTop = Math.Max(0, top - padY);
+                    double pillWidth = Math.Min(TextAreaContainer.ActualWidth - pillLeft, width + (padX * 2));
+                    double pillHeight = Math.Max(16, height + (padY * 2));
+
+                    double calculatedFontSize = Math.Clamp(height * 0.68, 11, 26) + _lensFontSizeOffset;
+                    calculatedFontSize = Math.Max(9, calculatedFontSize);
+
+                    var pill = new Border
+                    {
+                        Background = pillBg,
+                        CornerRadius = new CornerRadius(3),
+                        Padding = new Thickness(4, 1, 4, 1),
+                        MinWidth = pillWidth,
+                        MaxWidth = Math.Max(pillWidth, TextAreaContainer.ActualWidth - pillLeft),
+                        MinHeight = pillHeight,
+                        IsHitTestVisible = false
+                    };
+
+                    var tb = new TextBlock
+                    {
+                        Text = seg.TranslatedText,
+                        Foreground = Brushes.White,
+                        FontWeight = FontWeights.SemiBold,
+                        FontSize = calculatedFontSize,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = _isCenterAligned ? TextAlignment.Center : TextAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+
+                    tb.Effect = new System.Windows.Media.Effects.DropShadowEffect
+                    {
+                        BlurRadius = 3,
+                        ShadowDepth = 1,
+                        Color = Colors.Black,
+                        Opacity = 0.95
+                    };
+
+                    pill.Child = tb;
+                    Canvas.SetLeft(pill, pillLeft);
+                    Canvas.SetTop(pill, pillTop);
+
+                    LensCanvas.Children.Add(pill);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(_lastDirectTranslation))
+            {
+                Brush pillBg = _maskMode switch
+                {
+                    0 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814")),
+                    1 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814")),
+                    _ => Brushes.Transparent
+                };
+
+                double fontSize = Math.Max(10, 15 + _lensFontSizeOffset);
+
+                var pill = new Border
+                {
+                    Background = pillBg,
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(8, 4, 8, 4),
+                    MaxWidth = Math.Max(120, TextAreaContainer.ActualWidth - 20),
+                    IsHitTestVisible = false
+                };
+
+                var tb = new TextBlock
+                {
+                    Text = _lastDirectTranslation,
+                    Foreground = Brushes.White,
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = fontSize,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = _isCenterAligned ? TextAlignment.Center : TextAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+
+                tb.Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 3,
+                    ShadowDepth = 1,
+                    Color = Colors.Black,
+                    Opacity = 0.95
+                };
+
+                pill.Child = tb;
+                Canvas.SetLeft(pill, 10);
+                Canvas.SetTop(pill, Math.Max(0, (TextAreaContainer.ActualHeight - 50) / 2));
+
+                LensCanvas.Children.Add(pill);
+            }
+        }
+
+        private void OnToggleModeClicked(object sender, RoutedEventArgs e)
+        {
+            _isLensMode = !_isLensMode;
+            _autoTranslateService.IsLensMode = _isLensMode;
+            UpdateModeVisuals();
+        }
+
+        private void UpdateModeVisuals()
+        {
+            if (_isTranslationHidden)
+            {
+                UpdateTranslationVisibility();
+                return;
+            }
+
+            if (_isLensMode)
+            {
+                ModeBtn.Content = "🔍 Lens";
+                ModeBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                ModeBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                ModeBtn.ToolTip = "Mode: Google Lens (in-place line overlays). Click for Classic Box.";
+
+                BoxScrollViewer.Visibility = Visibility.Collapsed;
+                LensCanvas.Visibility = Visibility.Visible;
+
+                TextMaskBorder.Background = Brushes.Transparent;
+                TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1);
+                TextMaskBorder.BorderBrush = _isAdjustMode
+                    ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"))
+                    : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4D00F0FF"));
+
+                RenderLensSegments();
+            }
+            else
+            {
+                ModeBtn.Content = "📦 Box";
+                ModeBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0"));
+                ModeBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                ModeBtn.ToolTip = "Mode: Classic Dialogue Box. Click for Google Lens mode.";
+
+                LensCanvas.Children.Clear();
+                LensCanvas.Visibility = Visibility.Collapsed;
+                BoxScrollViewer.Visibility = Visibility.Visible;
+
+                ApplyBoxMask();
+            }
+        }
+
+        private void OnTogglePeekOriginalClicked(object sender, RoutedEventArgs e)
+        {
+            _isTranslationHidden = !_isTranslationHidden;
+            UpdateTranslationVisibility();
+        }
+
+        private void UpdateTranslationVisibility()
+        {
+            if (_isTranslationHidden)
+            {
+                PeekOriginalBtn.Content = "🙈";
+                PeekOriginalBtn.ToolTip = "Original text showing. Click to restore translated text (Shortcut: O)";
+                PeekOriginalBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9900"));
+                PeekOriginalBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A0A14"));
+
+                LensCanvas.Children.Clear();
+                LensCanvas.Visibility = Visibility.Collapsed;
+                BoxScrollViewer.Visibility = Visibility.Collapsed;
+                TextMaskBorder.Background = Brushes.Transparent;
+
+                if (!_isAdjustMode)
+                {
+                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2000F0FF"));
+                    TextMaskBorder.BorderThickness = new Thickness(1);
+                }
+            }
+            else
+            {
+                PeekOriginalBtn.Content = "👁️";
+                PeekOriginalBtn.ToolTip = "Hide translation to look at original text (Shortcut: O)";
+                PeekOriginalBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                PeekOriginalBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0"));
+
+                UpdateModeVisuals();
+            }
+        }
+
+        public void SetButtonSize(string sizeStr)
+        {
+            _buttonSize = sizeStr switch
+            {
+                "Large" => "Large",
+                "Extra Large" => "Extra Large",
+                _ => "Normal"
+            };
+
+            double fontSize;
+            Thickness padding;
+            double buttonMinHeight;
+            double dotSize;
+            double labelSize;
+
+            switch (_buttonSize)
+            {
+                case "Large":
+                    fontSize = 12.5;
+                    padding = new Thickness(7, 3, 7, 3);
+                    buttonMinHeight = 28;
+                    _toolbarHeight = 35;
+                    dotSize = 11;
+                    labelSize = 11;
+                    SizeBtn.Content = "🔲 M";
+                    SizeBtn.ToolTip = "Button Size: Large (Click for Extra Large)";
+                    break;
+
+                case "Extra Large":
+                    fontSize = 15;
+                    padding = new Thickness(10, 5, 10, 5);
+                    buttonMinHeight = 35;
+                    _toolbarHeight = 44;
+                    dotSize = 13;
+                    labelSize = 13;
+                    SizeBtn.Content = "🔲 L";
+                    SizeBtn.ToolTip = "Button Size: Extra Large (Click for Normal)";
+                    break;
+
+                default: // Normal
+                    fontSize = 10;
+                    padding = new Thickness(5, 1.5, 5, 1.5);
+                    buttonMinHeight = 21;
+                    _toolbarHeight = 27;
+                    dotSize = 10;
+                    labelSize = 9;
+                    SizeBtn.Content = "🔲 S";
+                    SizeBtn.ToolTip = "Button Size: Normal (Click for Large)";
+                    break;
+            }
+
+            if (ToolbarStackPanel != null)
+            {
+                foreach (var child in ToolbarStackPanel.Children)
+                {
+                    if (child is Button btn)
+                    {
+                        btn.FontSize = fontSize;
+                        btn.Padding = padding;
+                        btn.MinHeight = buttonMinHeight;
+                    }
+                }
+            }
+
+            if (StatusDot != null) StatusDot.FontSize = dotSize;
+            if (StatusLabel != null) StatusLabel.FontSize = labelSize;
+
+            if (_lastDipRect.Width > 0 && _lastDipRect.Height > 0)
+            {
+                PositionOverRegion(_lastDipRect);
+            }
+            else if (ToolbarRow != null)
+            {
+                ToolbarRow.Height = new GridLength(_toolbarHeight);
+            }
+        }
+
+        private void OnCycleButtonSizeClicked(object sender, RoutedEventArgs e)
+        {
+            string nextSize = _buttonSize switch
+            {
+                "Normal" => "Large",
+                "Large" => "Extra Large",
+                _ => "Normal"
+            };
+            SetButtonSize(nextSize);
+            if (_configService != null)
+            {
+                _configService.Config.OverlayButtonSize = nextSize;
+                _configService.SaveConfig();
+            }
+        }
+
+        private void ApplyBoxMask()
+        {
+            switch (_maskMode)
+            {
+                case 0:
+                    TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0A0A16"));
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
+                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                    MaskBtn.Content = "🕶️";
+                    MaskBtn.ToolTip = "Current: 100% Solid Mask (completely hides original text)";
+                    break;
+                case 1:
+                    TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CC0A0A16"));
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1);
+                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                    MaskBtn.Content = "🌤️";
+                    MaskBtn.ToolTip = "Current: 80% Dark Scrim";
+                    break;
+                case 2:
+                    TextMaskBorder.Background = Brushes.Transparent;
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(0);
+                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                    MaskBtn.Content = "🪟";
+                    MaskBtn.ToolTip = "Current: Transparent (subtitles only)";
+                    break;
+            }
+        }
+
+        private void OnToggleAlignClicked(object sender, RoutedEventArgs e)
+        {
+            _isCenterAligned = !_isCenterAligned;
+            TranslatedTextBlock.TextAlignment = _isCenterAligned ? TextAlignment.Center : TextAlignment.Left;
+            AlignBtn.ToolTip = _isCenterAligned ? "Alignment: Center (subtitles mode)" : "Alignment: Left (visual novel mode)";
+            AlignBtn.Background = _isCenterAligned
+                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3D5AFE"))
+                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+            if (_isLensMode) RenderLensSegments();
+        }
+
+        private int _paddingMode = 1; // 0 = Compact, 1 = Normal, 2 = Spacious
+        private void OnTogglePaddingClicked(object sender, RoutedEventArgs e)
+        {
+            _paddingMode = (_paddingMode + 1) % 3;
+            switch (_paddingMode)
+            {
+                case 0: // Compact
+                    TextMaskBorder.Padding = new Thickness(6, 4, 6, 4);
+                    PadBtn.ToolTip = "Spacing: Compact";
+                    break;
+                case 1: // Normal
+                    TextMaskBorder.Padding = new Thickness(12, 8, 12, 8);
+                    PadBtn.ToolTip = "Spacing: Normal";
+                    break;
+                case 2: // Spacious
+                    TextMaskBorder.Padding = new Thickness(18, 12, 18, 12);
+                    PadBtn.ToolTip = "Spacing: Spacious";
+                    break;
+            }
+            UpdateLineHeight();
+        }
+
+        private bool _isAdjustMode = false;
+        private void OnToggleFitClicked(object sender, RoutedEventArgs e)
+        {
+            _isAdjustMode = !_isAdjustMode;
+            if (_isAdjustMode)
+            {
+                FitBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                FitBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A0A14"));
+                TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                TextMaskBorder.BorderThickness = new Thickness(2);
+                AdjustDimensionBadge.Visibility = Visibility.Visible;
+                ResizeHandleBottomRight.Opacity = 1.0;
+                UpdateDimensionText();
+            }
+            else
+            {
+                FitBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                FitBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0"));
+                AdjustDimensionBadge.Visibility = Visibility.Collapsed;
+                ResizeHandleBottomRight.Opacity = 0.5;
+
+                if (_isLensMode)
+                {
+                    TextMaskBorder.BorderThickness = new Thickness(1);
+                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4D00F0FF"));
+                }
+                else
+                {
+                    ApplyBoxMask();
+                }
+            }
+        }
+
+        private void OnFontSizeDownClicked(object sender, RoutedEventArgs e)
+        {
+            TranslatedTextBlock.FontSize = Math.Max(10, TranslatedTextBlock.FontSize - 2);
+            _lensFontSizeOffset = Math.Max(-6, _lensFontSizeOffset - 1.5);
+            UpdateLineHeight();
+            if (_isLensMode) RenderLensSegments();
+        }
+
+        private void OnFontSizeUpClicked(object sender, RoutedEventArgs e)
+        {
+            TranslatedTextBlock.FontSize = Math.Min(36, TranslatedTextBlock.FontSize + 2);
+            _lensFontSizeOffset = Math.Min(12, _lensFontSizeOffset + 1.5);
+            UpdateLineHeight();
+            if (_isLensMode) RenderLensSegments();
+        }
+
+        private void UpdateLineHeight()
+        {
+            double factor = _paddingMode switch { 0 => 1.3, 2 => 1.6, _ => 1.45 };
+            TranslatedTextBlock.LineHeight = TranslatedTextBlock.FontSize * factor;
+        }
+
+        private void OnToggleMaskClicked(object sender, RoutedEventArgs e)
+        {
+            _maskMode = (_maskMode + 1) % 3;
+            if (_isLensMode)
+            {
+                string label = _maskMode switch { 0 => "🕶️", 1 => "🌤️", _ => "🪟" };
+                MaskBtn.Content = label;
+                MaskBtn.ToolTip = _maskMode switch
+                {
+                    0 => "Pill Mask: 96% Solid Dark",
+                    1 => "Pill Mask: 70% Dark Scrim",
+                    _ => "Pill Mask: Transparent (Shadow only)"
+                };
+                RenderLensSegments();
+            }
+            else
+            {
+                ApplyBoxMask();
+            }
+        }
+
+        private void OnPauseClicked(object sender, RoutedEventArgs e)
+        {
+            _autoTranslateService.IsPaused = !_autoTranslateService.IsPaused;
+            PauseBtn.Content = _autoTranslateService.IsPaused ? "▶" : "⏸";
+            PauseBtn.ToolTip = _autoTranslateService.IsPaused ? "Resume auto-translate" : "Pause auto-translate (use ⚡ for manual check)";
+            OnStatusChanged(_autoTranslateService.IsPaused ? "PAUSED" : "MONITORING");
+        }
+
+        private async void OnManualCheckClicked(object sender, RoutedEventArgs e)
+        {
+            ManualCheckBtn.IsEnabled = false;
+            try
+            {
+                await _autoTranslateService.TriggerManualCheckAsync();
+            }
+            finally
+            {
+                ManualCheckBtn.IsEnabled = true;
+            }
+        }
+
+        private void OnGhostClicked(object sender, RoutedEventArgs e)
+        {
+            SetGhostMode(!_isGhostMode);
+        }
+
+        public void SetGhostMode(bool enabled)
+        {
+            _isGhostMode = enabled;
+            var helper = new WindowInteropHelper(this);
+            NativeMethods.SetClickThrough(helper.Handle, _isGhostMode);
+
+            if (_isGhostMode)
+            {
+                GhostBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                GhostBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A0A14"));
+                ToolbarBorder.Opacity = 0.45;
+                TextMaskBorder.BorderThickness = new Thickness(0);
+            }
+            else
+            {
+                GhostBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                GhostBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0"));
+                ToolbarBorder.Opacity = 1.0;
+                if (_maskMode != 2) TextMaskBorder.BorderThickness = new Thickness(1.5);
+            }
+
+            GhostModeChanged?.Invoke(_isGhostMode);
+        }
+
+        private void OnRetargetClicked(object sender, RoutedEventArgs e)
+        {
+            _onRequestRetarget?.Invoke();
+        }
+
+        private void OnCloseClicked(object sender, RoutedEventArgs e)
+        {
+            _autoTranslateService.Stop();
+            Close();
+        }
+
+        public void SyncMonitoredRegion()
+        {
+            try
+            {
+                var helper = new WindowInteropHelper(this);
+                if (helper.Handle == IntPtr.Zero || !IsLoaded) return;
+                if (TextMaskBorder.ActualWidth <= 8 || TextMaskBorder.ActualHeight <= 8) return;
+
+                var dpi = VisualTreeHelper.GetDpi(this);
+                Point screenPt = TextMaskBorder.PointToScreen(new Point(0, 0));
+                int physX = (int)Math.Round(screenPt.X);
+                int physY = (int)Math.Round(screenPt.Y);
+                int physW = (int)Math.Round(TextMaskBorder.ActualWidth * dpi.DpiScaleX);
+                int physH = (int)Math.Round(TextMaskBorder.ActualHeight * dpi.DpiScaleY);
+
+                if (physW > 8 && physH > 8)
+                {
+                    _autoTranslateService.UpdateRegion(new System.Drawing.Rectangle(physX, physY, physW, physH));
+                    if (_isLensMode) RenderLensSegments();
+                }
+            }
+            catch { }
+        }
+
+        private void UpdateDimensionText()
+        {
+            try
+            {
+                var dpi = VisualTreeHelper.GetDpi(this);
+                int physW = (int)Math.Round(TextMaskBorder.ActualWidth * dpi.DpiScaleX);
+                int physH = (int)Math.Round(TextMaskBorder.ActualHeight * dpi.DpiScaleY);
+                AdjustDimensionText.Text = $"📐 {physW} × {physH} px";
+            }
+            catch { }
+        }
+
+        private Point _resizeStartMouse;
+        private Rect _resizeStartWindow;
+        private string? _activeResizeHandle = null;
+
+        private void OnResizeMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || _isGhostMode) return;
+            if (sender is FrameworkElement handle)
+            {
+                _activeResizeHandle = handle.Name;
+                _resizeStartMouse = PointToScreen(e.GetPosition(this));
+                _resizeStartWindow = new Rect(Left, Top, ActualWidth, ActualHeight);
+                CaptureMouse();
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (_activeResizeHandle == null || e.LeftButton != MouseButtonState.Pressed) return;
+
+            var currentMouse = PointToScreen(e.GetPosition(this));
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double deltaX = (currentMouse.X - _resizeStartMouse.X) / dpi.DpiScaleX;
+            double deltaY = (currentMouse.Y - _resizeStartMouse.Y) / dpi.DpiScaleY;
+
+            double minW = 160;
+            double minH = _toolbarHeight + 30;
+
+            double newLeft = _resizeStartWindow.Left;
+            double newTop = _resizeStartWindow.Top;
+            double newWidth = _resizeStartWindow.Width;
+            double newHeight = _resizeStartWindow.Height;
+
+            switch (_activeResizeHandle)
+            {
+                case "ResizeHandleRight":
+                    newWidth = Math.Max(minW, _resizeStartWindow.Width + deltaX);
+                    break;
+                case "ResizeHandleBottom":
+                case "ResizeHandleBottomRight":
+                    newWidth = Math.Max(minW, _resizeStartWindow.Width + deltaX);
+                    newHeight = Math.Max(minH, _resizeStartWindow.Height + deltaY);
+                    break;
+                case "ResizeHandleLeft":
+                    double wL = Math.Max(minW, _resizeStartWindow.Width - deltaX);
+                    newLeft = _resizeStartWindow.Right - wL;
+                    newWidth = wL;
+                    break;
+                case "ResizeHandleTop":
+                    double hT = Math.Max(minH, _resizeStartWindow.Height - deltaY);
+                    newTop = _resizeStartWindow.Bottom - hT;
+                    newHeight = hT;
+                    break;
+                case "ResizeHandleTopLeft":
+                    double wTL = Math.Max(minW, _resizeStartWindow.Width - deltaX);
+                    double hTL = Math.Max(minH, _resizeStartWindow.Height - deltaY);
+                    newLeft = _resizeStartWindow.Right - wTL;
+                    newTop = _resizeStartWindow.Bottom - hTL;
+                    newWidth = wTL;
+                    newHeight = hTL;
+                    break;
+                case "ResizeHandleTopRight":
+                    newWidth = Math.Max(minW, _resizeStartWindow.Width + deltaX);
+                    double hTR = Math.Max(minH, _resizeStartWindow.Height - deltaY);
+                    newTop = _resizeStartWindow.Bottom - hTR;
+                    newHeight = hTR;
+                    break;
+                case "ResizeHandleBottomLeft":
+                    double wBL = Math.Max(minW, _resizeStartWindow.Width - deltaX);
+                    newLeft = _resizeStartWindow.Right - wBL;
+                    newWidth = wBL;
+                    newHeight = Math.Max(minH, _resizeStartWindow.Height + deltaY);
+                    break;
+            }
+
+            Left = newLeft;
+            Top = newTop;
+            Width = newWidth;
+            Height = newHeight;
+
+            UpdateDimensionText();
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonUp(e);
+            if (_activeResizeHandle != null)
+            {
+                _activeResizeHandle = null;
+                ReleaseMouseCapture();
+                SyncMonitoredRegion();
+            }
+        }
+
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            base.OnPreviewKeyDown(e);
+            if (_isGhostMode) return;
+
+            if (e.Key == Key.O || e.Key == Key.H)
+            {
+                OnTogglePeekOriginalClicked(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+
+            bool isShift = Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift);
+            bool isCtrl = Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
+            double step = isShift ? 5 : 1;
+
+            if (isCtrl)
+            {
+                if (e.Key == Key.Right) { Width = Math.Max(160, Width + step); e.Handled = true; }
+                else if (e.Key == Key.Left) { Width = Math.Max(160, Width - step); e.Handled = true; }
+                else if (e.Key == Key.Down) { Height = Math.Max(_toolbarHeight + 25, Height + step); e.Handled = true; }
+                else if (e.Key == Key.Up) { Height = Math.Max(_toolbarHeight + 25, Height - step); e.Handled = true; }
+            }
+            else
+            {
+                if (e.Key == Key.Left) { Left -= step; e.Handled = true; }
+                else if (e.Key == Key.Right) { Left += step; e.Handled = true; }
+                else if (e.Key == Key.Up) { Top -= step; e.Handled = true; }
+                else if (e.Key == Key.Down) { Top += step; e.Handled = true; }
+            }
+
+            if (e.Handled)
+            {
+                UpdateDimensionText();
+                SyncMonitoredRegion();
+            }
+        }
+    }
+}

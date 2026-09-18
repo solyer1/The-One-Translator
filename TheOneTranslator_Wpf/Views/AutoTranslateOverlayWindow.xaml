@@ -1,0 +1,143 @@
+<Window x:Class="TheOneTranslator.Views.AutoTranslateOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Auto-Translate Overlay"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        MinWidth="200"
+        MinHeight="40">
+
+    <Window.Resources>
+        <Style x:Key="OverlayMiniBtn" TargetType="Button">
+            <Setter Property="Background" Value="#252540"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3D3D6B"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="RootContainer">
+        <Grid.RowDefinitions>
+            <!-- Row 0: Floating Mini Toolbar (Above text) -->
+            <RowDefinition x:Name="ToolbarRow" Height="25"/>
+            <!-- Row 1: The Exact Monitored Text Area (Direct Overlay) -->
+            <RowDefinition x:Name="TextAreaRow" Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Floating Mini Toolbar -->
+        <Border Grid.Row="0" x:Name="ToolbarBorder"
+                Background="#E6121224"
+                CornerRadius="5"
+                BorderBrush="#00F0FF"
+                BorderThickness="1"
+                Padding="6,2"
+                Margin="0,0,0,2"
+                HorizontalAlignment="Left"
+                MouseLeftButtonDown="OnToolbarMouseLeftButtonDown"
+                Cursor="SizeAll">
+            <StackPanel x:Name="ToolbarStackPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="StatusDot" Text="●" Foreground="#00E5A0" FontSize="10" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="StatusLabel" Text="LIVE" Foreground="#00E5A0" FontWeight="Bold" FontSize="9" Margin="0,0,8,0" VerticalAlignment="Center"/>
+
+                <Button x:Name="ModeBtn" Content="🔍 Lens" Click="OnToggleModeClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Toggle mode: Google Lens (in-place line overlays) vs Classic Box" Padding="5,1" Foreground="#00F0FF" FontWeight="SemiBold"/>
+                <Button x:Name="PeekOriginalBtn" Content="👁️" Click="OnTogglePeekOriginalClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Hide translation to look at original text (Shortcut: O)" Padding="5,1"/>
+                <Button Content="A-" Click="OnFontSizeDownClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Decrease font size" Padding="4,1"/>
+                <Button Content="A+" Click="OnFontSizeUpClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Increase font size" Padding="4,1"/>
+                <Button x:Name="AlignBtn" Content="≡" Click="OnToggleAlignClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Toggle text alignment (Left / Center)" Padding="4,1"/>
+                <Button x:Name="PadBtn" Content="↕" Click="OnTogglePaddingClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Toggle line spacing (Normal / Compact / Spacious)" Padding="4,1"/>
+                <Button x:Name="FitBtn" Content="📐" Click="OnToggleFitClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Adjust Mode: show resize handles and dimension badge to fit dialogue perfectly" Padding="4,1"/>
+                <Button x:Name="MaskBtn" Content="🕶️" Click="OnToggleMaskClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Toggle background mask (Dark / Translucent / Clear)" Padding="4,1"/>
+                <Button x:Name="SizeBtn" Content="🔲 S" Click="OnCycleButtonSizeClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Button Size: Normal (Click to toggle Large / Extra Large)" Padding="4,1"/>
+                <Button x:Name="PauseBtn" Content="⏸" Click="OnPauseClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Pause / Resume auto-monitoring" Padding="4,1"/>
+                <Button x:Name="ManualCheckBtn" Content="⚡" Click="OnManualCheckClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Manual Check: Translate current screen now" Padding="5,1" Foreground="#00F0FF"/>
+                <Button x:Name="GhostBtn" Content="👻" Click="OnGhostClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Ghost Mode: mouse clicks pass directly through to the game" Padding="4,1"/>
+                <Button Content="🔄" Click="OnRetargetClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Re-select area" Padding="4,1"/>
+                <Button Content="✕" Click="OnCloseClicked" Style="{StaticResource OverlayMiniBtn}" Background="#40FF5F6D" Foreground="#FF5F6D" ToolTip="Close overlay" Padding="5,1"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Row 1: The Exact Monitored Text Area with Interactive Resize Handles -->
+        <Grid Grid.Row="1" x:Name="TextAreaContainer">
+            <!-- The In-Place Mask & Translated Text (Positions directly over original text in Box mode) -->
+            <Border x:Name="TextMaskBorder"
+                    Background="Transparent"
+                    CornerRadius="4"
+                    BorderBrush="#4D00F0FF"
+                    BorderThickness="1"
+                    Padding="12,8"
+                    MouseLeftButtonDown="OnTextMaskMouseLeftButtonDown">
+                <ScrollViewer x:Name="BoxScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                    <TextBlock x:Name="TranslatedTextBlock"
+                               Text="Waiting for text..."
+                               Foreground="#FFFFFF"
+                               FontWeight="SemiBold"
+                               FontSize="15"
+                               LineHeight="22"
+                               TextWrapping="Wrap"
+                               TextAlignment="Left"
+                               VerticalAlignment="Top"
+                               TextOptions.TextFormattingMode="Display"
+                               RenderOptions.ClearTypeHint="Enabled">
+                        <TextBlock.Effect>
+                            <DropShadowEffect BlurRadius="4" ShadowDepth="1" Color="Black" Opacity="0.95"/>
+                        </TextBlock.Effect>
+                    </TextBlock>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Google Lens In-Place Canvas (Renders translated text pills directly over detected lines) -->
+            <Canvas x:Name="LensCanvas" IsHitTestVisible="False" ClipToBounds="True"/>
+
+            <!-- Resize Border / Handles -->
+            <Rectangle x:Name="ResizeHandleLeft" Width="6" HorizontalAlignment="Left" Fill="Transparent" Cursor="SizeWE" MouseDown="OnResizeMouseDown"/>
+            <Rectangle x:Name="ResizeHandleRight" Width="6" HorizontalAlignment="Right" Fill="Transparent" Cursor="SizeWE" MouseDown="OnResizeMouseDown"/>
+            <Rectangle x:Name="ResizeHandleTop" Height="6" VerticalAlignment="Top" Fill="Transparent" Cursor="SizeNS" MouseDown="OnResizeMouseDown"/>
+            <Rectangle x:Name="ResizeHandleBottom" Height="6" VerticalAlignment="Bottom" Fill="Transparent" Cursor="SizeNS" MouseDown="OnResizeMouseDown"/>
+
+            <!-- Corner handles -->
+            <Rectangle x:Name="ResizeHandleTopLeft" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="Transparent" Cursor="SizeNWSE" MouseDown="OnResizeMouseDown"/>
+            <Rectangle x:Name="ResizeHandleTopRight" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="Transparent" Cursor="SizeNESW" MouseDown="OnResizeMouseDown"/>
+            <Rectangle x:Name="ResizeHandleBottomLeft" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Fill="Transparent" Cursor="SizeNESW" MouseDown="OnResizeMouseDown"/>
+            <!-- Bottom-Right visual grip -->
+            <Border x:Name="ResizeHandleBottomRight" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#3000F0FF" CornerRadius="3,0,4,0" Cursor="SizeNWSE" MouseDown="OnResizeMouseDown" ToolTip="Drag to resize overlay">
+                <TextBlock Text="⤡" Foreground="#00F0FF" FontSize="9" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+
+            <!-- Adjust Mode Dimension Badge -->
+            <Border x:Name="AdjustDimensionBadge"
+                    Background="#E6101025"
+                    BorderBrush="#00F0FF"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="6,2"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,0,6"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False">
+                <TextBlock x:Name="AdjustDimensionText" Text="📐 800 × 200 px" Foreground="#00F0FF" FontSize="10" FontWeight="Bold"/>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,77 @@
+<Window x:Class="TheOneTranslator.Views.Dialogs.ContextSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Context &amp; Token Settings"
+        Height="500" Width="600"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F0F1A"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#6C63FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="⚙ Context &amp; Token Budget" FontSize="18" FontWeight="Bold" Foreground="#00E5A0"/>
+            <TextBlock Text="Control how much conversation history is passed to the AI to manage costs and response speeds." Foreground="#8888AA" FontSize="12" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Content -->
+        <Border Grid.Row="1" Background="#151525" CornerRadius="10" Padding="16" BorderBrush="#252545" BorderThickness="1">
+            <StackPanel>
+                <!-- Chat Context Limit -->
+                <Grid Margin="0,0,0,8">
+                    <TextBlock Text="Chat Mode Context Ceiling (tokens)" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ChatLimitLabel" Text="1500" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                </Grid>
+                <Slider x:Name="ChatLimitSlider" Minimum="400" Maximum="8000" Value="1500" SmallChange="100" LargeChange="500" ValueChanged="OnChatLimitChanged" Margin="0,0,0,18"/>
+
+                <!-- Translation Context Limit -->
+                <Grid Margin="0,0,0,8">
+                    <TextBlock Text="Translation Consistency Window (tokens)" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TranslateLimitLabel" Text="600" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                </Grid>
+                <Slider x:Name="TranslateLimitSlider" Minimum="100" Maximum="2000" Value="600" SmallChange="50" LargeChange="200" ValueChanged="OnTranslateLimitChanged" Margin="0,0,0,18"/>
+
+                <!-- Max Response Tokens -->
+                <Grid Margin="0,0,0,8">
+                    <TextBlock Text="Max AI Output Tokens Reserved" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ResponseLimitLabel" Text="800" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                </Grid>
+                <Slider x:Name="ResponseLimitSlider" Minimum="200" Maximum="4000" Value="800" SmallChange="100" LargeChange="400" ValueChanged="OnResponseLimitChanged" Margin="0,0,0,18"/>
+
+                <!-- Toggles -->
+                <CheckBox x:Name="FilterCheckbox" Content="Filter out trivial/very short messages (&lt; 3 chars)" Foreground="#E8E8F0" Margin="0,0,0,10"/>
+                <CheckBox x:Name="SummaryCheckbox" Content="Inject persistent session memory into AI prompt" Foreground="#E8E8F0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Footer -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="💾 Save Settings" Click="OnSaveClicked" Style="{StaticResource ModernBtn}"/>
+        </StackPanel>
+    </Grid>
+</Window>

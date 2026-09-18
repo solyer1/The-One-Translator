@@ -1,0 +1,509 @@
+<Window x:Class="TheOneTranslator.Views.Dialogs.AppearanceDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Appearance &amp; Theme Customization"
+        Height="680" Width="780"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F0F1A"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#151528"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#6C63FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TabBtn" TargetType="Button">
+            <Setter Property="Background" Value="#1A1A2E"/>
+            <Setter Property="Foreground" Value="#8888AA"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6,6,0,0" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="🎨 Appearance &amp; Visual Settings" FontSize="18" FontWeight="Bold" Foreground="#00E5A0"/>
+            <TextBlock Text="Complete control over themes, animations, typography, shaders, and window ergonomics." Foreground="#8888AA" FontSize="11" Margin="0,3,0,0"/>
+        </StackPanel>
+
+        <!-- Navigation Tabs (7 Distinct Categories) -->
+        <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,0">
+            <Button x:Name="TabColorsBtn" Content="🎨 Colors" Click="OnTabColorsClicked" Style="{StaticResource TabBtn}" Background="#6C63FF" Foreground="White" Margin="0,0,3,0"/>
+            <Button x:Name="TabBackgroundBtn" Content="🖼️ Background" Click="OnTabBackgroundClicked" Style="{StaticResource TabBtn}" Margin="0,0,3,0"/>
+            <Button x:Name="TabAnimationBtn" Content="✨ Animation" Click="OnTabAnimationClicked" Style="{StaticResource TabBtn}" Margin="0,0,3,0"/>
+            <Button x:Name="TabFontsBtn" Content="🔤 Typography" Click="OnTabFontsClicked" Style="{StaticResource TabBtn}" Margin="0,0,3,0"/>
+            <Button x:Name="TabAccentFadeBtn" Content="🌈 Accent Fade" Click="OnTabAccentFadeClicked" Style="{StaticResource TabBtn}" Margin="0,0,3,0"/>
+            <Button x:Name="TabWindowBtn" Content="🪟 Window &amp; HUD" Click="OnTabWindowClicked" Style="{StaticResource TabBtn}" Margin="0,0,3,0"/>
+            <Button x:Name="TabHotkeysBtn" Content="⌨️ Hotkeys" Click="OnTabHotkeysClicked" Style="{StaticResource TabBtn}"/>
+        </WrapPanel>
+
+        <!-- Tab Content Container -->
+        <Border Grid.Row="2" Background="#151525" CornerRadius="0,8,8,8" Padding="16" BorderBrush="#252545" BorderThickness="1">
+            <Grid>
+                <!-- ==================== TAB 1: PALETTE COLORS ==================== -->
+                <ScrollViewer x:Name="PanelColors" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Click any color swatch to pick a color, or edit the hex code directly." Foreground="#8888AA" FontSize="11" Margin="0,0,0,12"/>
+
+                        <!-- 12 Color Keys in 3-column UniformGrid -->
+                        <UniformGrid Columns="3" Margin="0,0,0,14">
+                            <!-- bg -->
+                            <StackPanel Margin="0,0,8,10">
+                                <TextBlock Text="Base Background (bg)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchBg" Background="#0F0F1A" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="bg"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxBg" Text="#0F0F1A" TextChanged="OnColorHexChanged" Tag="bg"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- bg2 -->
+                            <StackPanel Margin="4,0,4,10">
+                                <TextBlock Text="Card Background (bg2)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchBg2" Background="#1A1A2E" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="bg2"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxBg2" Text="#1A1A2E" TextChanged="OnColorHexChanged" Tag="bg2"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- bg3 -->
+                            <StackPanel Margin="8,0,0,10">
+                                <TextBlock Text="Dark Background (bg3)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchBg3" Background="#16213E" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="bg3"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxBg3" Text="#16213E" TextChanged="OnColorHexChanged" Tag="bg3"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- accent -->
+                            <StackPanel Margin="0,0,8,10">
+                                <TextBlock Text="Primary Accent (accent)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchAccent" Background="#6C63FF" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="accent"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxAccent" Text="#6C63FF" TextChanged="OnColorHexChanged" Tag="accent"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- accent2 -->
+                            <StackPanel Margin="4,0,4,10">
+                                <TextBlock Text="Accent 2 (accent2)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchAccent2" Background="#5A52E0" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="accent2"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxAccent2" Text="#5A52E0" TextChanged="OnColorHexChanged" Tag="accent2"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- input_bg -->
+                            <StackPanel Margin="8,0,0,10">
+                                <TextBlock Text="Input Background (input_bg)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchInputBg" Background="#0A0A14" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="input_bg"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxInputBg" Text="#0A0A14" TextChanged="OnColorHexChanged" Tag="input_bg"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- fg -->
+                            <StackPanel Margin="0,0,8,10">
+                                <TextBlock Text="Foreground Text (fg)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchFg" Background="#E8E8F0" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="fg"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxFg" Text="#E8E8F0" TextChanged="OnColorHexChanged" Tag="fg"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- fg2 -->
+                            <StackPanel Margin="4,0,4,10">
+                                <TextBlock Text="Subtle Text (fg2)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchFg2" Background="#8888AA" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="fg2"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxFg2" Text="#8888AA" TextChanged="OnColorHexChanged" Tag="fg2"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- green -->
+                            <StackPanel Margin="8,0,0,10">
+                                <TextBlock Text="Green / Success (green)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchGreen" Background="#00E5A0" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="green"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxGreen" Text="#00E5A0" TextChanged="OnColorHexChanged" Tag="green"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- red -->
+                            <StackPanel Margin="0,0,8,10">
+                                <TextBlock Text="Red / Error (red)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchRed" Background="#FF5F6D" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="red"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxRed" Text="#FF5F6D" TextChanged="OnColorHexChanged" Tag="red"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- yellow -->
+                            <StackPanel Margin="4,0,4,10">
+                                <TextBlock Text="Yellow / Warning (yellow)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchYellow" Background="#FFD166" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="yellow"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxYellow" Text="#FFD166" TextChanged="OnColorHexChanged" Tag="yellow"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- blue -->
+                            <StackPanel Margin="8,0,0,10">
+                                <TextBlock Text="Blue / Info (blue)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchBlue" Background="#5BC0EB" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickColorClicked" Tag="blue"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxBlue" Text="#5BC0EB" TextChanged="OnColorHexChanged" Tag="blue"/>
+                                </Grid>
+                            </StackPanel>
+                        </UniformGrid>
+
+                        <!-- Color Action Buttons -->
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="Apply Colors" Click="OnApplyColorsClicked" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                            <Button Content="↺ Reset Colors" Click="OnResetColorsClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== TAB 2: BACKGROUND & PRESETS ==================== -->
+                <ScrollViewer x:Name="PanelBackground" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel>
+                        <!-- Presets Selector -->
+                        <TextBlock Text="Background Preset" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="PresetComboBox" SelectionChanged="OnPresetChanged" Margin="0,0,0,8"/>
+
+                        <!-- Preset Action Buttons -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                            <Button Content="+ Add Custom Style" Click="OnAddCustomStyleClicked" Style="{StaticResource ModernBtn}" Background="#0369A1" Margin="0,0,8,0"/>
+                            <Button Content="Delete Selected Style" Click="OnDeleteStyleClicked" Style="{StaticResource ModernBtn}" Background="#DC2626"/>
+                        </StackPanel>
+
+                        <Border Height="1" Background="#252545" Margin="0,0,0,14"/>
+
+                        <!-- Custom Background Gradient Override -->
+                        <TextBlock Text="Custom Background Gradient Override" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CustomBgEnabledCheckBox" Content="Override preset colors with custom gradient" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CustomBgGradientCheckBox" Content="Use gradient (uncheck for solid color)" Margin="0,0,0,10"/>
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="Start Color" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchCustomBgStart" Background="#050510" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickCustomBgStart"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxCustomBgStart" Text="#050510" TextChanged="OnCustomBgStartChanged"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                <TextBlock Text="End Color" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border x:Name="SwatchCustomBgEnd" Background="#0A0A25" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickCustomBgEnd"/>
+                                    <TextBox Grid.Column="1" x:Name="BoxCustomBgEnd" Text="#0A0A25" TextChanged="OnCustomBgEndChanged"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="#252545" Margin="0,0,0,14"/>
+
+                        <!-- Image Background -->
+                        <TextBlock Text="Image Background" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,4"/>
+                        <TextBlock Text="Displays a local image behind the UI with a subtle dark overlay." FontSize="11" Foreground="#8888AA" Margin="0,0,0,8"/>
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" x:Name="BgImagePathBox" Margin="0,0,8,0"/>
+                            <Button Grid.Column="1" Content="Browse..." Click="OnBrowseImageClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0"/>
+                            <Button Grid.Column="2" Content="Clear" Click="OnClearImageClicked" Style="{StaticResource ModernBtn}" Background="#DC2626"/>
+                        </Grid>
+
+                        <Button Content="Apply Background" Click="OnApplyBackgroundClicked" Style="{StaticResource ModernBtn}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== TAB 3: ANIMATION ==================== -->
+                <ScrollViewer x:Name="PanelAnimation" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="These hardware-accelerated animation settings apply to real-time canvas backgrounds." Foreground="#8888AA" FontSize="11" Margin="0,0,0,16"/>
+
+                        <!-- Animation Speed -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="Animation Speed" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="SpeedLabel" Text="1.0x" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                        </Grid>
+                        <Slider x:Name="SpeedSlider" Minimum="0.1" Maximum="5.0" Value="1.0" SmallChange="0.1" LargeChange="0.5" ValueChanged="OnSpeedChanged" Margin="0,0,0,18"/>
+
+                        <!-- Particle Emit Rate -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="Particle Emit Rate (count)" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ParticleLabel" Text="40" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                        </Grid>
+                        <Slider x:Name="ParticleSlider" Minimum="5" Maximum="150" Value="40" SmallChange="1" LargeChange="10" ValueChanged="OnParticleChanged" Margin="0,0,0,18"/>
+
+                        <!-- Particle Opacity -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="Particle Transparency (opacity)" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="OpacityLabel" Text="85%" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                        </Grid>
+                        <Slider x:Name="OpacitySlider" Minimum="0.05" Maximum="1.0" Value="0.85" SmallChange="0.05" LargeChange="0.1" ValueChanged="OnOpacityChanged" Margin="0,0,0,6"/>
+                        <TextBlock Text="Higher opacity = more opaque. Lower = more translucent." FontSize="10" Foreground="#8888AA" Margin="0,0,0,18"/>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Apply Animation" Click="OnApplyAnimationClicked" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                            <Button Content="↺ Reset Animation" Click="OnResetAnimationClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== TAB 4: TYPOGRAPHY & FONTS ==================== -->
+                <ScrollViewer x:Name="PanelFonts" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel>
+                        <!-- UI Font -->
+                        <TextBlock Text="UI Font" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,8"/>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Family" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="UiFontFamilyCombo" SelectionChanged="OnFontSelectionChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Size (pt)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <TextBox x:Name="UiFontSizeBox" Text="10" TextChanged="OnFontSizeTextChanged"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Log Font -->
+                        <TextBlock Text="Log / Output Font" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,8"/>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="Family" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <ComboBox x:Name="LogFontFamilyCombo"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Size (pt)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <TextBox x:Name="LogFontSizeBox" Text="10"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Add Custom Font -->
+                        <TextBlock Text="Add Custom Font Family" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" x:Name="CustomFontBox" Text="e.g. Fira Code" Margin="0,0,8,0"/>
+                            <Button Grid.Column="1" Content="+ Add Font" Click="OnAddCustomFontClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
+                        <!-- Corner Radius -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="Window &amp; Card Corner Radius" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="CornerLabel" Text="12px" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                        </Grid>
+                        <Slider x:Name="CornerSlider" Minimum="0" Maximum="28" Value="12" ValueChanged="OnCornerChanged" Margin="0,0,0,14"/>
+
+                        <!-- Live Font Preview -->
+                        <Border Background="#0A0A14" CornerRadius="6" Padding="12" BorderBrush="#252545" BorderThickness="1" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Live Preview:" FontSize="10" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="LivePreviewLabel" Text="The quick brown fox jumps over the lazy dog — 1234567890" FontSize="13" Foreground="#E8E8F0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Apply Fonts" Click="OnApplyFontsClicked" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                            <Button Content="↺ Reset Fonts" Click="OnResetFontsClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== TAB 5: ACCENT FADE ==================== -->
+                <ScrollViewer x:Name="PanelAccentFade" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Accent Gradient / Fade" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,4"/>
+                        <TextBlock Text="The header bar, cards, and accent borders can fade seamlessly between two vibrant accent colors." Foreground="#8888AA" FontSize="11" Margin="0,0,0,14"/>
+
+                        <CheckBox x:Name="AccentFadeCheckBox" Content="Enable accent fade / gradient header" Checked="OnAccentFadeToggled" Unchecked="OnAccentFadeToggled" Margin="0,0,0,14"/>
+
+                        <TextBlock Text="Secondary Accent Color" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                        <Grid Width="260" HorizontalAlignment="Left" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Border x:Name="SwatchAccentColor2" Background="#00E5A0" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickAccent2Color"/>
+                            <TextBox Grid.Column="1" x:Name="BoxAccentColor2" Text="#00E5A0" TextChanged="OnAccent2TextChanged"/>
+                        </Grid>
+
+                        <TextBlock Text="Live Gradient Preview" FontSize="11" Foreground="#8888AA" Margin="0,0,0,6"/>
+                        <Border x:Name="GradientPreviewBar" Height="32" CornerRadius="6" BorderBrush="#353555" BorderThickness="1" Margin="0,0,0,20">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop x:Name="GradStop1" Color="#FF6C63FF" Offset="0"/>
+                                    <GradientStop x:Name="GradStop2" Color="#FF00E5A0" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Apply Fade" Click="OnApplyFadeClicked" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                            <Button Content="↺ Reset Fade" Click="OnResetFadeClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== TAB 6: WINDOW & HUD ==================== -->
+                <ScrollViewer x:Name="PanelWindow" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel>
+                        <!-- Titlebar Mode -->
+                        <TextBlock Text="Window Controls &amp; Titlebar" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="TitlebarHiddenCheckBox" Content="Hide system title bar (use custom header with drag &amp; window controls)" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="FxOverlayEnabledCheckBox" Content="Show animated background over main interface" Margin="0,0,0,14"/>
+
+                        <Border Height="1" Background="#252545" Margin="0,0,0,14"/>
+
+                        <!-- Card Transparency -->
+                        <TextBlock Text="Card Transparency &amp; Opacity" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
+                        <CheckBox x:Name="CardTransparencyCheckBox" Content="Show animated background through cards and panels" Margin="0,0,8,0"/>
+                        
+                        <Grid Margin="0,10,0,6">
+                            <TextBlock Text="Card fill opacity (0 = transparent, 1 = solid)" FontSize="11" Foreground="#8888AA"/>
+                            <TextBlock x:Name="CardOpacityLabel" Text="0.72" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                        </Grid>
+                        <Slider x:Name="CardOpacitySlider" Minimum="0.05" Maximum="1.0" Value="0.72" ValueChanged="OnCardOpacityChanged" Margin="0,0,0,14"/>
+
+                        <Border Height="1" Background="#252545" Margin="0,0,0,14"/>
+
+                        <!-- OCR Result Overlay -->
+                        <TextBlock Text="OCR Translation Floating HUD" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="HUD Lifetime before auto-closing (0 = stays open forever)" FontSize="11" Foreground="#8888AA"/>
+                            <TextBlock x:Name="LifetimeLabel" Text="8s" HorizontalAlignment="Right" Foreground="#00E5A0"/>
+                        </Grid>
+                        <Slider x:Name="LifetimeSlider" Minimum="0" Maximum="30" Value="8" ValueChanged="OnLifetimeChanged" Margin="0,0,0,8"/>
+
+                        <CheckBox x:Name="OcrShowCopyCloseCheckBox" Content="Show 'Copy &amp; Close' and 'Keep Open' action buttons on HUD" Margin="0,0,0,14"/>
+
+                        <Border Height="1" Background="#252545" Margin="0,0,0,14"/>
+
+                        <!-- Sidebar Position & Window Actions -->
+                        <TextBlock Text="Sidebar Position" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                            <RadioButton x:Name="SidebarLeftRadio" Content="Left" Foreground="#E8E8F0" IsChecked="True" Margin="0,0,18,0"/>
+                            <RadioButton x:Name="SidebarRightRadio" Content="Right" Foreground="#E8E8F0"/>
+                        </StackPanel>
+
+                        <TextBlock Text="Window Position &amp; Geometry" FontSize="11" Foreground="#8888AA" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                            <Button Content="Center Window" Click="OnCenterWindowClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,8,0"/>
+                            <Button Content="Reset Size (1080x720)" Click="OnResetSizeClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </StackPanel>
+
+                        <Button Content="Apply Window Settings" Click="OnApplyWindowClicked" Style="{StaticResource ModernBtn}" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ==================== TAB 7: HOTKEYS ==================== -->
+                <ScrollViewer x:Name="PanelHotkeys" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Hotkey Settings" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,4"/>
+                        <TextBlock Text="Click a button to re-bind that key. Press your new key combo when prompted." Foreground="#8888AA" FontSize="11" Margin="0,0,0,16"/>
+
+                        <!-- Translate Hotkey Row -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Translate Hotkey (Snip Screen):" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                <TextBlock x:Name="TranslateHotkeyLabel" Text="CTRL+SHIFT+S" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+                            <Button Grid.Column="2" Content="Change..." Click="OnChangeTranslateHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
+                        <!-- Mark Key Row -->
+                        <Grid Margin="0,0,0,20">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Mark Key (Region Select):" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                <TextBlock x:Name="MarkKeyLabel" Text="O" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+                            <Button Grid.Column="2" Content="Change..." Click="OnChangeMarkKeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Apply Hotkeys" Click="OnApplyHotkeysClicked" Style="{StaticResource ModernBtn}" Margin="0,0,8,0"/>
+                            <Button Content="↺ Reset All Hotkeys to Default" Click="OnResetHotkeysClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="💾 Save All &amp; Close" Click="OnSaveClicked" Style="{StaticResource ModernBtn}"/>
+        </StackPanel>
+    </Grid>
+</Window>

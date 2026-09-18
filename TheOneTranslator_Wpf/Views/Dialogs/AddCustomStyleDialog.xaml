@@ -1,0 +1,113 @@
+<Window x:Class="TheOneTranslator.Views.Dialogs.AddCustomStyleDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add Custom Background Style"
+        Height="540" Width="480"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#0F0F1A"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#151528"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#6C63FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <TextBlock Text="✨ Create Custom Background Style" FontSize="16" FontWeight="Bold" Foreground="#00E5A0" Margin="0,0,0,12"/>
+
+        <!-- Form ScrollViewer -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,12">
+            <StackPanel>
+                <!-- Style Name -->
+                <TextBlock Text="Style Name" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                <TextBox x:Name="StyleNameBox" Text="My Custom Style" Margin="0,0,0,12"/>
+
+                <!-- Style Type -->
+                <TextBlock Text="Animation Engine Type" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                <ComboBox x:Name="TypeComboBox" SelectionChanged="OnTypeChanged" Margin="0,0,0,14"/>
+
+                <!-- Background Base Gradient -->
+                <TextBlock Text="Background Base Gradient" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,8"/>
+                
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Start Color -->
+                    <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                        <TextBlock Text="Start Color" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="StartColorSwatch" Background="#050510" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickStartColor"/>
+                            <TextBox Grid.Column="1" x:Name="StartColorBox" Text="#050510" TextChanged="OnStartHexChanged"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- End Color -->
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                        <TextBlock Text="End Color" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="EndColorSwatch" Background="#0A0A25" CornerRadius="4" BorderBrush="#404060" BorderThickness="1" Margin="0,0,6,0" Cursor="Hand" MouseDown="OnPickEndColor"/>
+                            <TextBox Grid.Column="1" x:Name="EndColorBox" Text="#0A0A25" TextChanged="OnEndHexChanged"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Dynamic Type Specific Colors Container -->
+                <TextBlock Text="Engine Specific Colors" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,10,0,8"/>
+                <StackPanel x:Name="DynamicColorsContainer"/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Cancel" Click="OnCancelClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,8,0"/>
+            <Button Content="+ Add Style" Click="OnAddClicked" Style="{StaticResource ModernBtn}"/>
+        </StackPanel>
+    </Grid>
+</Window>

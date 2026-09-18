@@ -1,0 +1,161 @@
+<Window x:Class="TheOneTranslator.Views.Dialogs.ProviderDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AI Provider &amp; Model Manager"
+        Height="620" Width="820"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F0F1A"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#151528"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#6C63FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="⚙ AI Providers, Models &amp; Endpoints" FontSize="18" FontWeight="Bold" Foreground="#00E5A0"/>
+            <TextBlock Text="Manage credentials, auto-discover models from API endpoints, and configure local LLMs (Ollama, LM Studio)." Foreground="#8888AA" FontSize="12" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Main Content: Left Provider List, Right Editor -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Providers List Column -->
+            <Border Grid.Column="0" Background="#151525" CornerRadius="10" Padding="12" BorderBrush="#252545" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="PROVIDERS" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,8"/>
+
+                    <ListBox Grid.Row="1" x:Name="ProvidersListBox" SelectionChanged="OnProviderSelectionChanged"
+                             Background="Transparent" BorderThickness="0" Foreground="#E8E8F0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Padding="4,6" FontSize="12"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Add / Delete Provider Buttons -->
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="+ Custom Provider" Click="OnShowAddCustomClicked" Style="{StaticResource ModernBtn}" Background="#0D7377" FontSize="11" Margin="0,0,6,0"/>
+                        <Button Content="🗑 Delete" Click="OnDeleteCustomClicked" Style="{StaticResource ModernBtn}" Background="#FF5F6D" FontSize="11"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Right Detail Panel -->
+            <Border Grid.Column="2" Background="#151525" CornerRadius="10" Padding="16" BorderBrush="#252545" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- Provider Name & Status -->
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="SelectedProviderTitle" Text="Provider Settings" FontSize="16" FontWeight="Bold" Foreground="#6C63FF"/>
+                            </StackPanel>
+                            <TextBlock x:Name="ConnectionStatusLabel" Text="" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <!-- API Type -->
+                        <TextBlock Text="API Protocol Type" FontWeight="SemiBold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="ApiTypeComboBox" Margin="0,0,0,10">
+                            <ComboBoxItem Content="openai_compat (OpenAI, Mistral, Groq, OpenRouter, DeepSeek, Ollama)"/>
+                            <ComboBoxItem Content="claude (Anthropic Claude)"/>
+                            <ComboBoxItem Content="gemini (Google Gemini)"/>
+                        </ComboBox>
+
+                        <!-- Base URL -->
+                        <TextBlock Text="Base API Endpoint URL" FontWeight="SemiBold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                        <TextBox x:Name="BaseUrlBox" Margin="0,0,0,10"/>
+
+                        <!-- API Key -->
+                        <TextBlock Text="API Key" FontWeight="SemiBold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox x:Name="ApiKeyPasswordBox" Background="#151528" Foreground="#E8E8F0" BorderBrush="#252545" Padding="8,5"/>
+                            <TextBox x:Name="ApiKeyTextBox" Visibility="Collapsed" Padding="8,5"/>
+                            <Button Grid.Column="1" x:Name="ToggleVisibilityBtn" Content="👁" Click="OnToggleVisibility"
+                                    Background="#252540" Foreground="#E8E8F0" BorderThickness="0" Padding="10,0" Margin="6,0,0,0" Cursor="Hand"/>
+                        </Grid>
+
+                        <!-- Active Model & Auto-Fetch -->
+                        <Grid Margin="0,0,0,4">
+                            <TextBlock Text="Active Selected Model" FontWeight="SemiBold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
+                            <Button Content="🔄 Auto-Fetch Models from API" Click="OnAutoFetchModelsClicked" Style="{StaticResource ModernBtn}" Background="#0369A1" HorizontalAlignment="Right" Padding="8,3" FontSize="11"/>
+                        </Grid>
+                        <ComboBox x:Name="ModelComboBox" Margin="0,0,0,12"/>
+
+                        <!-- Models Editor (Multiline) -->
+                        <TextBlock Text="Available Models (one per line)" FontWeight="SemiBold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                        <TextBox x:Name="ModelsTextBox" AcceptsReturn="True" TextWrapping="Wrap" Height="80" FontFamily="Cascadia Code, Consolas" FontSize="11" VerticalScrollBarVisibility="Auto" Margin="0,0,0,12"/>
+
+                        <!-- Temperature Setting -->
+                        <Grid Margin="0,0,0,4">
+                            <TextBlock Text="Temperature / Precision (0.0 = Precise &amp; Literal, 1.0 = Creative)" FontWeight="SemiBold" FontSize="11" Foreground="#8888AA"/>
+                            <TextBlock x:Name="TemperatureLabel" Text="0.30" FontWeight="Bold" Foreground="#00E5A0" HorizontalAlignment="Right" FontSize="11"/>
+                        </Grid>
+                        <Slider x:Name="TemperatureSlider" Minimum="0.0" Maximum="1.5" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                ValueChanged="OnTemperatureChanged" Margin="0,0,0,14"/>
+
+                        <!-- Action Bar: Test Connection & Save -->
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button Content="⚡ Test Connection" Click="OnTestConnectionClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,10,0"/>
+                            <Button Content="💾 Save Provider Changes" Click="OnSaveProviderClicked" Style="{StaticResource ModernBtn}" Background="#0D7377"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <Button Grid.Row="2" Content="Done" Click="OnDoneClicked" Style="{StaticResource ModernBtn}" HorizontalAlignment="Right" Margin="0,16,0,0"/>
+    </Grid>
+</Window>

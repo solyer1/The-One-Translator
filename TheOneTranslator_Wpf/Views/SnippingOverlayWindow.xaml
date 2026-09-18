@@ -1,0 +1,76 @@
+<Window x:Class="TheOneTranslator.Views.SnippingOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Cursor="Cross"
+        WindowStartupLocation="Manual">
+    <Grid x:Name="RootGrid" MouseLeftButtonDown="OnMouseDown" MouseMove="OnMouseMove" MouseLeftButtonUp="OnMouseUp" KeyDown="OnKeyDown" Focusable="True">
+        <!-- Frozen screen background image -->
+        <Image x:Name="FrozenImage" Stretch="Fill"/>
+
+        <!-- Dark translucent mask with clear cutout for selected rectangle -->
+        <Path x:Name="MaskPath" Fill="#90000000">
+            <Path.Data>
+                <CombinedGeometry GeometryCombineMode="Exclude">
+                    <CombinedGeometry.Geometry1>
+                        <RectangleGeometry x:Name="FullScreenGeometry"/>
+                    </CombinedGeometry.Geometry1>
+                    <CombinedGeometry.Geometry2>
+                        <RectangleGeometry x:Name="SelectionCutoutGeometry" Rect="0,0,0,0"/>
+                    </CombinedGeometry.Geometry2>
+                </CombinedGeometry>
+            </Path.Data>
+        </Path>
+
+        <!-- Instruction Banner -->
+        <Border x:Name="InstructionBanner"
+                Background="#E6101025"
+                BorderBrush="#FF00F0FF"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16,8"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,30,0,0"
+                IsHitTestVisible="False">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="InstructionTitle" Text="🎯 SELECT REGION TO TRANSLATE" Foreground="#FF00F0FF" FontWeight="Bold" FontSize="13" Margin="0,0,10,0"/>
+                <TextBlock Text="• Drag to select  •  ESC to cancel" Foreground="#8888AA" FontSize="12" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Canvas for Selection Rectangle and Cutout -->
+        <Canvas x:Name="SelectionCanvas">
+            <!-- Cutout view of the clear selected area -->
+            <Border x:Name="SelectionBorder"
+                    BorderBrush="#FF00E5A0"
+                    BorderThickness="2"
+                    CornerRadius="3"
+                    Visibility="Collapsed">
+                <Border.Effect>
+                    <DropShadowEffect Color="#FF00E5A0" BlurRadius="8" ShadowDepth="0" Opacity="0.8"/>
+                </Border.Effect>
+                <Image x:Name="SelectedCroppedImage" Stretch="Fill"/>
+            </Border>
+
+            <!-- Dimension badge -->
+            <Border x:Name="DimensionBadge"
+                    Background="#D0101020"
+                    BorderBrush="#FF6C63FF"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="8,3"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="DimensionText"
+                           Foreground="#FFE8E8F0"
+                           FontFamily="Cascadia Code, Consolas, Segoe UI"
+                           FontSize="11"
+                           FontWeight="SemiBold"/>
+            </Border>
+        </Canvas>
+    </Grid>
+</Window>
