@@ -128,8 +128,19 @@ namespace TheOneTranslator.Services
                             continue;
                         }
 
+                        // Settle debounce for RPG/VN typewriter animation:
+                        // If dialogue is animating letter-by-letter, wait 220ms and recapture to ensure the full sentence is drawn.
+                        await Task.Delay(220, ct);
+                        using var settledBmp = ScreenCaptureService.CaptureRegion(
+                            MonitoredRegion.X,
+                            MonitoredRegion.Y,
+                            MonitoredRegion.Width,
+                            MonitoredRegion.Height);
+
+                        var activeBmp = settledBmp ?? capturedBmp;
+
                         // 3. Segment recognition with exact bounding boxes for Google Lens in-place translation
-                        var segments = await _ocrService.RecognizeSegmentsAsync(capturedBmp);
+                        var segments = await _ocrService.RecognizeSegmentsAsync(activeBmp);
 
                         if (segments.Count > 0)
                         {
@@ -168,7 +179,7 @@ namespace TheOneTranslator.Services
                             try
                             {
                                 string translation = await _aiService.TranslateImageDirectAsync(
-                                    capturedBmp,
+                                    activeBmp,
                                     TargetLanguage,
                                     CurrentProvider,
                                     CurrentModel,

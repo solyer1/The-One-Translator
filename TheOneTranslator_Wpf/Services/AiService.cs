@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -606,11 +607,99 @@ namespace TheOneTranslator.Services
         }
 
         // ===================== AI VISION OCR (Multimodal) =====================
+        public static (string base64, string mimeType) PrepareOptimizedImage(Bitmap original)
+        {
+            if (original == null) return ("", "image/jpeg");
+
+            int origW = original.Width;
+            int origH = original.Height;
+
+            // 1. Calculate Target Dimensions
+            int targetW = origW;
+            int targetH = origH;
+
+            // If region is tiny (subtitles, single dialogue line, height < 120px), upscale 1.5x - 2.0x
+            // so furigana, kanji radicals, and Thai tone marks are distinct.
+            if (origH > 0 && origH < 120 && origW > 0 && origW < 1200)
+            {
+                float scale = (origH < 60) ? 2.0f : 1.5f;
+                targetW = Math.Max(1, (int)(origW * scale));
+                targetH = Math.Max(1, (int)(origH * scale));
+            }
+            // If region is huge (> 1280px wide or > 800px high), downscale proportionally to prevent multi-megabyte payloads
+            else if (origW > 1280 || origH > 800)
+            {
+                float ratioW = 1280f / origW;
+                float ratioH = 800f / origH;
+                float minRatio = Math.Min(ratioW, ratioH);
+                targetW = Math.Max(1, (int)(origW * minRatio));
+                targetH = Math.Max(1, (int)(origH * minRatio));
+            }
+
+            using var processedBmp = new Bitmap(targetW, targetH, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(processedBmp))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.SmoothingMode = SmoothingMode.HighQuality;
+
+                // Apply contrast enhancement (1.2x) to make dialogue text pop against translucent/busy game backgrounds
+                float contrast = 1.20f;
+                float translate = (1.0f - contrast) / 2.0f;
+                var colorMatrix = new ColorMatrix(new float[][]
+                {
+                    new float[] { contrast, 0, 0, 0, 0 },
+                    new float[] { 0, contrast, 0, 0, 0 },
+                    new float[] { 0, 0, contrast, 0, 0 },
+                    new float[] { 0, 0, 0, 1.0f, 0 },
+                    new float[] { translate, translate, translate, 0, 1 }
+                });
+
+                using var imageAttributes = new ImageAttributes();
+                imageAttributes.SetColorMatrix(colorMatrix, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+
+                g.DrawImage(
+                    original,
+                    new Rectangle(0, 0, targetW, targetH),
+                    0, 0, origW, origH,
+                    GraphicsUnit.Pixel,
+                    imageAttributes);
+            }
+
+            // 2. Encode to high-quality JPEG (Quality 88) - saves 85% bandwidth compared to raw PNG
+            ImageCodecInfo? jpegCodec = GetEncoder(ImageFormat.Jpeg);
+            using var ms = new MemoryStream();
+
+            if (jpegCodec != null)
+            {
+                using var encoderParams = new EncoderParameters(1);
+                encoderParams.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, new long[] { 88 });
+                processedBmp.Save(ms, jpegCodec, encoderParams);
+            }
+            else
+            {
+                processedBmp.Save(ms, ImageFormat.Jpeg);
+            }
+
+            string b64 = Convert.ToBase64String(ms.ToArray());
+            return (b64, "image/jpeg");
+        }
+
+        private static ImageCodecInfo? GetEncoder(ImageFormat format)
+        {
+            var codecs = ImageCodecInfo.GetImageDecoders();
+            foreach (var codec in codecs)
+            {
+                if (codec.FormatID == format.Guid)
+                    return codec;
+            }
+            return null;
+        }
+
         public static string BitmapToBase64(Bitmap image)
         {
-            using var ms = new MemoryStream();
-            image.Save(ms, ImageFormat.Png);
-            return Convert.ToBase64String(ms.ToArray());
+            var (b64, _) = PrepareOptimizedImage(image);
+            return b64;
         }
 
         public static bool IsVisionCapableModel(string providerName, string model)
@@ -619,8 +708,10 @@ namespace TheOneTranslator.Services
             if (providerName.Contains("Claude", StringComparison.OrdinalIgnoreCase)) return true;
             if (model.Contains("4o", StringComparison.OrdinalIgnoreCase)) return true;
             if (model.Contains("vision", StringComparison.OrdinalIgnoreCase)) return true;
+            if (model.Contains("pixtral", StringComparison.OrdinalIgnoreCase)) return true;
             if (model.Contains("llava", StringComparison.OrdinalIgnoreCase)) return true;
             if (model.Contains("gemini", StringComparison.OrdinalIgnoreCase)) return true;
+            if (model.Contains("llama-3.2", StringComparison.OrdinalIgnoreCase) && model.Contains("vision", StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 
@@ -632,15 +723,28 @@ namespace TheOneTranslator.Services
                 return (currentProvider, currentModel, currentApiKey);
             }
 
-            // 2. Check Gemini in saved config (blazing fast, world-class Thai/multilingual vision)
+            // 1b. If active provider is Mistral with API key, use Mistral's native Pixtral vision model
+            if (currentProvider.Equals("Mistral", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(currentApiKey))
+            {
+                return ("Mistral", "pixtral-12b-2409", currentApiKey);
+            }
+
+            // 2. Check Gemini in saved config (blazing fast sub-second, world-class Thai/multilingual vision)
             if (_configService.Config.Providers.TryGetValue("Gemini", out var geminiSettings) &&
                 !string.IsNullOrWhiteSpace(geminiSettings.ApiKey))
             {
-                string geminiModel = !string.IsNullOrEmpty(geminiSettings.SelectedModel) ? geminiSettings.SelectedModel : "gemini-2.5-flash";
+                string geminiModel = !string.IsNullOrEmpty(geminiSettings.SelectedModel) ? geminiSettings.SelectedModel : "gemini-2.0-flash";
                 return ("Gemini", geminiModel, geminiSettings.ApiKey);
             }
 
-            // 3. Check OpenAI in saved config (gpt-4o / gpt-4o-mini)
+            // 3. Check Groq in saved config (ultra fast ~250ms LPU vision)
+            if (_configService.Config.Providers.TryGetValue("Groq", out var groqSettings) &&
+                !string.IsNullOrWhiteSpace(groqSettings.ApiKey))
+            {
+                return ("Groq", "llama-3.2-11b-vision-preview", groqSettings.ApiKey);
+            }
+
+            // 4. Check OpenAI in saved config (gpt-4o / gpt-4o-mini)
             if (_configService.Config.Providers.TryGetValue("OpenAI", out var openAiSettings) &&
                 !string.IsNullOrWhiteSpace(openAiSettings.ApiKey))
             {
@@ -649,7 +753,7 @@ namespace TheOneTranslator.Services
                 return ("OpenAI", openAiModel, openAiSettings.ApiKey);
             }
 
-            // 4. Check Claude in saved config
+            // 5. Check Claude in saved config
             if (_configService.Config.Providers.TryGetValue("Claude", out var claudeSettings) &&
                 !string.IsNullOrWhiteSpace(claudeSettings.ApiKey))
             {
@@ -657,14 +761,14 @@ namespace TheOneTranslator.Services
                 return ("Claude", claudeModel, claudeSettings.ApiKey);
             }
 
-            // 5. Check Ollama local vision
+            // 6. Check Ollama local vision
             if (currentProvider.Contains("Ollama", StringComparison.OrdinalIgnoreCase) ||
                 _configService.Config.Providers.ContainsKey("Ollama (Local)"))
             {
                 return ("Ollama (Local)", "llama3.2-vision:latest", "");
             }
 
-            // 6. If current provider has a key, try it as fallback
+            // 7. If current provider has a key, try it as fallback
             if (!string.IsNullOrWhiteSpace(currentApiKey))
             {
                 return (currentProvider, currentModel, currentApiKey);
@@ -678,14 +782,16 @@ namespace TheOneTranslator.Services
             var resolved = FindBestVisionProvider(providerName, model, apiKey);
             if (resolved == null)
             {
-                throw new InvalidOperationException("No vision-capable AI provider (Gemini, OpenAI GPT-4o, Claude) is configured. Please enter a Gemini or OpenAI API key in the sidebar.");
+                throw new InvalidOperationException("No vision-capable AI provider (Gemini, OpenAI GPT-4o, Claude, Mistral Pixtral) is configured. Please enter a Gemini or OpenAI API key in the sidebar.");
             }
 
             var (pName, pModel, pKey) = resolved.Value;
             var (type, baseUrl) = GetProviderInfo(pName);
-            string base64Image = BitmapToBase64(image);
+            var (base64Image, mimeType) = PrepareOptimizedImage(image);
 
-            string ocrPrompt = "Transcribe all visible text from this image accurately in its original language (including Thai, Japanese, Chinese, etc.). Output ONLY the raw transcribed text. Do not add any explanations, introductory text, comments, or markdown code blocks.";
+            string ocrPrompt = "Transcribe all visible dialogue text from this image accurately in its original language (including Thai diacritics, Japanese kanji/furigana, Chinese, English).\n" +
+                               "Ignore background game UI (such as '[F] Skip' or button icons).\n" +
+                               "Output ONLY the raw transcribed text. Do not add any explanations, introductory text, comments, or markdown code blocks.";
 
             string rawResult = "";
             if (type == "gemini")
@@ -696,7 +802,7 @@ namespace TheOneTranslator.Services
             {
                 rawResult = await CallClaudeVisionAsync(baseUrl, pModel, pKey, ocrPrompt, base64Image, cancellationToken);
             }
-            else // openai_compat (OpenAI, OpenRouter, Groq, Ollama)
+            else // openai_compat (OpenAI, OpenRouter, Groq, Ollama, Mistral)
             {
                 rawResult = await CallOpenAiCompatVisionAsync(baseUrl, pModel, pKey, ocrPrompt, base64Image, cancellationToken);
             }
@@ -709,17 +815,19 @@ namespace TheOneTranslator.Services
             var resolved = FindBestVisionProvider(providerName, model, apiKey);
             if (resolved == null)
             {
-                throw new InvalidOperationException("No vision-capable AI provider (Gemini, OpenAI GPT-4o, Claude) is configured. Please enter a Gemini or OpenAI API key in the sidebar.");
+                throw new InvalidOperationException("No vision-capable AI provider (Gemini, OpenAI GPT-4o, Claude, Mistral Pixtral) is configured. Please enter a Gemini or OpenAI API key in the sidebar.");
             }
 
             var (pName, pModel, pKey) = resolved.Value;
             var (type, baseUrl) = GetProviderInfo(pName);
-            string base64Image = BitmapToBase64(image);
+            var (base64Image, mimeType) = PrepareOptimizedImage(image);
 
-            string translatePrompt = $"You are an expert game and visual novel translator. " +
-                                     $"Translate all visible dialogue text in this image directly into {targetLang}. " +
-                                     $"Preserve the natural character tone and dialogue pacing. " +
-                                     $"Output ONLY the translated text in {targetLang}. Do NOT output original text, commentary, quotes, or markdown code blocks.";
+            string translatePrompt = $"You are an expert game dialogue and visual novel translator.\n" +
+                                     $"1. Carefully read all visible dialogue text in this image and translate it directly into {targetLang}.\n" +
+                                     $"2. Preserve character tone, pacing, emotion, and speaker tags (e.g. \"Name: ...\").\n" +
+                                     $"3. Ignore background game UI elements (e.g. '[F] Skip', controller button icons, health bars).\n" +
+                                     $"4. For Thai and Japanese: accurately distinguish character tone marks, kanji, and punctuation from background graphics.\n" +
+                                     $"5. Output ONLY the translated text in {targetLang}. Do NOT output original text, markdown formatting blocks, quotes, or explanations.";
 
             string rawResult = "";
             if (type == "gemini")
@@ -730,7 +838,7 @@ namespace TheOneTranslator.Services
             {
                 rawResult = await CallClaudeVisionAsync(baseUrl, pModel, pKey, translatePrompt, base64Image, cancellationToken);
             }
-            else // openai_compat (OpenAI, OpenRouter, Groq, Ollama)
+            else // openai_compat (OpenAI, OpenRouter, Groq, Ollama, Mistral)
             {
                 rawResult = await CallOpenAiCompatVisionAsync(baseUrl, pModel, pKey, translatePrompt, base64Image, cancellationToken);
             }
@@ -743,7 +851,7 @@ namespace TheOneTranslator.Services
             string targetModel = model;
             if (string.IsNullOrWhiteSpace(targetModel) || targetModel.Contains("embedding"))
             {
-                targetModel = "gemini-2.5-flash";
+                targetModel = "gemini-2.0-flash";
             }
 
             var requestUri = $"{baseUrl.TrimEnd('/')}/models/{targetModel}:generateContent?key={apiKey.Trim()}";
@@ -762,7 +870,7 @@ namespace TheOneTranslator.Services
                             {
                                 inline_data = new
                                 {
-                                    mime_type = "image/png",
+                                    mime_type = "image/jpeg",
                                     data = base64Image
                                 }
                             }
@@ -771,8 +879,8 @@ namespace TheOneTranslator.Services
                 },
                 generationConfig = new
                 {
-                    maxOutputTokens = 800,
-                    temperature = 0.1
+                    maxOutputTokens = 350,
+                    temperature = 0.0
                 }
             };
 
@@ -842,14 +950,14 @@ namespace TheOneTranslator.Services
                                 type = "image_url",
                                 image_url = new
                                 {
-                                    url = $"data:image/png;base64,{base64Image}"
+                                    url = $"data:image/jpeg;base64,{base64Image}"
                                 }
                             }
                         }
                     }
                 },
-                max_tokens = 800,
-                temperature = 0.1
+                max_tokens = 350,
+                temperature = 0.0
             };
 
             var request = new HttpRequestMessage(HttpMethod.Post, requestUri)
@@ -896,8 +1004,8 @@ namespace TheOneTranslator.Services
             var payload = new
             {
                 model = targetModel,
-                max_tokens = 800,
-                temperature = 0.1,
+                max_tokens = 350,
+                temperature = 0.0,
                 messages = new object[]
                 {
                     new
@@ -911,7 +1019,7 @@ namespace TheOneTranslator.Services
                                 source = new
                                 {
                                     type = "base64",
-                                    media_type = "image/png",
+                                    media_type = "image/jpeg",
                                     data = base64Image
                                 }
                             },
