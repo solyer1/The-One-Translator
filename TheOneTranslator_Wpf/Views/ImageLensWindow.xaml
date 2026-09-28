@@ -94,6 +94,16 @@
 
                 <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
 
+                <!-- Font Size Controls (Auto-aligned with manual nudge) -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="FONT SIZE:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Button Content="A-" Click="OnFontSizeDownClicked" Style="{StaticResource ToolbarIconBtn}" Width="28" ToolTip="Nudge font size smaller"/>
+                    <TextBlock x:Name="FontSizeOffsetLabel" Text="Auto" Foreground="#00E5A0" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0" ToolTip="Automatically aligned with original printed font size"/>
+                    <Button Content="A+" Click="OnFontSizeUpClicked" Style="{StaticResource ToolbarIconBtn}" Width="28" ToolTip="Nudge font size larger"/>
+                </StackPanel>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
                 <!-- Target Language -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="TO:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>

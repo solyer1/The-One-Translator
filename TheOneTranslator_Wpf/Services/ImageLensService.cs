@@ -87,7 +87,8 @@ namespace TheOneTranslator.Services
                     $"1. Identify all speech bubbles, narration boxes, thought clouds, and dialogue text in this comic page.\n" +
                     $"2. Read panels in traditional manga order: Top-to-Bottom, Right-to-Left (tategaki vertical text).\n" +
                     $"3. Translate each speech bubble or text region into {targetLang}. Preserve emotional tone and character personality.\n" +
-                    $"4. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences, notes, or explanations:\n" +
+                    $"4. In \"original\", preserve original line breaks with \\n exactly as the text is printed on the page so typography and font sizing can be accurately aligned.\n" +
+                    $"5. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences, notes, or explanations:\n" +
                     $"[\n" +
                     $"  {{\n" +
                     $"    \"original\": \"raw text\",\n" +
@@ -104,7 +105,8 @@ namespace TheOneTranslator.Services
                     $"You are an advanced visual text translator (similar to Google Lens).\n" +
                     $"1. Locate all text regions, signs, labels, captions, and dialogue in this image.\n" +
                     $"2. Translate each region accurately into {targetLang}.\n" +
-                    $"3. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences or conversational text:\n" +
+                    $"3. In \"original\", preserve original line breaks with \\n exactly as the text is printed on the page so typography and font sizing can be accurately aligned.\n" +
+                    $"4. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences or conversational text:\n" +
                     $"[\n" +
                     $"  {{\n" +
                     $"    \"original\": \"raw text\",\n" +
@@ -336,7 +338,50 @@ namespace TheOneTranslator.Services
             }
         }
 
-        public Bitmap GenerateInpaintedBitmap(Bitmap original, List<MangaTextBubble> bubbles, bool isMangaMode)
+        public static double EstimateOriginalFontSize(string? originalText, double boxWidth, double boxHeight)
+        {
+            if (boxWidth <= 5 || boxHeight <= 5) return 12.0;
+
+            if (!string.IsNullOrWhiteSpace(originalText))
+            {
+                string trimmed = originalText.Trim();
+                var rawLines = trimmed.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                int lineCount = rawLines.Length;
+
+                // 1. If line breaks are preserved (from OCR or AI newline preservation)
+                if (lineCount >= 2)
+                {
+                    double avgLineHeight = boxHeight / lineCount;
+                    double sizeFromLines = avgLineHeight * 0.72;
+                    if (sizeFromLines >= 7.0 && sizeFromLines <= 45.0)
+                    {
+                        return sizeFromLines;
+                    }
+                }
+
+                // 2. Character area estimation
+                int charCount = trimmed.Length;
+                if (charCount > 0)
+                {
+                    bool isCjk = trimmed.Any(c =>
+                        (c >= 0x3040 && c <= 0x30FF) ||
+                        (c >= 0x4E00 && c <= 0x9FFF) ||
+                        (c >= 0xAC00 && c <= 0xD7AF));
+
+                    double areaFactor = isCjk ? 1.4 : 0.702;
+                    double area = boxWidth * boxHeight;
+                    double estSize = Math.Sqrt(area / (charCount * areaFactor));
+
+                    double maxCap = Math.Max(9.5, boxHeight * 0.85);
+                    return Math.Clamp(estSize, 8.5, Math.Min(32.0, maxCap));
+                }
+            }
+
+            // Fallback based on box height (e.g. single line / short title)
+            return Math.Clamp(boxHeight / 2.8, 9.5, 24.0);
+        }
+
+        public Bitmap GenerateInpaintedBitmap(Bitmap original, List<MangaTextBubble> bubbles, bool isMangaMode, float fontSizeOffset = 0f)
         {
             var result = new Bitmap(original.Width, original.Height, PixelFormat.Format32bppArgb);
 
@@ -417,7 +462,7 @@ namespace TheOneTranslator.Services
 
                         if (textRect.Width > 8 && textRect.Height > 8)
                         {
-                            using var font = FindBestFittingFont(g, bubble.TranslatedText, textRect, isMangaMode);
+                            using var font = FindBestFittingFont(g, bubble.TranslatedText, bubble.OriginalText, textRect, isMangaMode, fontSizeOffset);
                             var stringFormat = new StringFormat
                             {
                                 Alignment = StringAlignment.Center,
@@ -437,9 +482,15 @@ namespace TheOneTranslator.Services
             return result;
         }
 
-        private static Font FindBestFittingFont(Graphics g, string text, RectangleF bounds, bool isComic)
+        private static Font FindBestFittingFont(
+            Graphics g,
+            string translatedText,
+            string? originalText,
+            RectangleF bounds,
+            bool isComic,
+            float fontSizeOffset = 0f)
         {
-            bool isThai = text.Any(c => c >= 0x0E00 && c <= 0x0E7F);
+            bool isThai = translatedText.Any(c => c >= 0x0E00 && c <= 0x0E7F);
             string fontName = "Segoe UI";
             if (isThai)
             {
@@ -467,11 +518,18 @@ namespace TheOneTranslator.Services
                 }
             }
 
-            // Binary search or stepped descent from max font size to min
-            for (float size = 26f; size >= 9f; size -= 1.0f)
+            // Calculate target font size aligned with original text
+            double estimatedOrig = EstimateOriginalFontSize(originalText, bounds.Width, bounds.Height);
+            float targetSize = (float)Math.Clamp(estimatedOrig + fontSizeOffset, 8.0, 48.0);
+
+            // Anchor closely to original font size (do not blow up even if box has extra space)
+            float startSize = (float)Math.Min(targetSize * 1.05f, targetSize + 1.0f);
+            float minSize = 8.0f;
+
+            for (float size = startSize; size >= minSize; size -= 0.5f)
             {
                 var testFont = new Font(family, size, System.Drawing.FontStyle.Bold);
-                var measured = g.MeasureString(text, testFont, (int)bounds.Width);
+                var measured = g.MeasureString(translatedText, testFont, (int)bounds.Width);
                 if (measured.Height <= bounds.Height && measured.Width <= bounds.Width + 4)
                 {
                     return testFont;
@@ -479,7 +537,7 @@ namespace TheOneTranslator.Services
                 testFont.Dispose();
             }
 
-            return new Font(family, 8.5f, System.Drawing.FontStyle.Bold);
+            return new Font(family, minSize, System.Drawing.FontStyle.Bold);
         }
 
         private static GraphicsPath CreateRoundedRectanglePath(Rectangle rect, int radius)

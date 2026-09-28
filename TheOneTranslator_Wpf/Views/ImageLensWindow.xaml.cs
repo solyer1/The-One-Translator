@@ -35,6 +35,7 @@ namespace TheOneTranslator.Views
         private ImageLensItem? _currentItem;
 
         private bool _isMangaMode = false;
+        private float _fontSizeOffset = 0f;
         private bool _isSplitView = false;
         private bool _isSideBySide = false;
         private bool _isPeeking = false;
@@ -199,7 +200,7 @@ namespace TheOneTranslator.Views
             StatusMessageLabel.Text = "Mode: Comic Bubble • Speech bubbles for manga scans.";
             if (_currentItem != null && _currentItem.OriginalBitmap != null && _currentItem.Bubbles.Any())
             {
-                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, true);
+                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, true, _fontSizeOffset);
                 _currentItem.InpaintedBitmap = newInpainted;
                 _currentItem.InpaintedSource = ImageLensService.BitmapToBitmapSource(newInpainted);
             }
@@ -219,7 +220,44 @@ namespace TheOneTranslator.Views
             StatusMessageLabel.Text = "Mode: Google Lens (Pill) • In-place dark translucent pills with crisp white text.";
             if (_currentItem != null && _currentItem.OriginalBitmap != null && _currentItem.Bubbles.Any())
             {
-                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, false);
+                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, false, _fontSizeOffset);
+                _currentItem.InpaintedBitmap = newInpainted;
+                _currentItem.InpaintedSource = ImageLensService.BitmapToBitmapSource(newInpainted);
+            }
+            if (_currentItem != null) RenderCurrentItemView();
+        }
+
+        // ===================== FONT SIZE NUDGE =====================
+        private void OnFontSizeDownClicked(object sender, RoutedEventArgs e)
+        {
+            _fontSizeOffset = Math.Max(-6f, _fontSizeOffset - 1f);
+            UpdateFontSizeDisplay();
+            ReInpaintAndRefresh();
+        }
+
+        private void OnFontSizeUpClicked(object sender, RoutedEventArgs e)
+        {
+            _fontSizeOffset = Math.Min(10f, _fontSizeOffset + 1f);
+            UpdateFontSizeDisplay();
+            ReInpaintAndRefresh();
+        }
+
+        private void UpdateFontSizeDisplay()
+        {
+            if (FontSizeOffsetLabel == null) return;
+            if (Math.Abs(_fontSizeOffset) < 0.01f)
+                FontSizeOffsetLabel.Text = "Auto";
+            else if (_fontSizeOffset > 0)
+                FontSizeOffsetLabel.Text = $"+{_fontSizeOffset:0}";
+            else
+                FontSizeOffsetLabel.Text = $"{_fontSizeOffset:0}";
+        }
+
+        private void ReInpaintAndRefresh()
+        {
+            if (_currentItem != null && _currentItem.OriginalBitmap != null && _currentItem.Bubbles.Any())
+            {
+                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, _isMangaMode, _fontSizeOffset);
                 _currentItem.InpaintedBitmap = newInpainted;
                 _currentItem.InpaintedSource = ImageLensService.BitmapToBitmapSource(newInpainted);
             }
@@ -473,13 +511,22 @@ namespace TheOneTranslator.Views
                     ? "Leelawadee UI, Segoe UI, Tahoma, sans-serif"
                     : (_isMangaMode ? "Comic Sans MS, Segoe UI" : "Leelawadee UI, Segoe UI, Tahoma, sans-serif");
 
+                double targetFontSize = ImageLensService.EstimateOriginalFontSize(bubble.OriginalText, bw, bh) + _fontSizeOffset;
+                double calculatedFontSize = CalculateFittingWpfFontSize(
+                    bubble.TranslatedText,
+                    isThai ? "Leelawadee UI" : (_isMangaMode ? "Comic Sans MS" : "Segoe UI"),
+                    FontWeights.SemiBold,
+                    targetFontSize,
+                    Math.Max(12, bw - (Math.Max(5, bw * 0.04) * 2)),
+                    Math.Max(10, bh - (Math.Max(3, bh * 0.04) * 2)));
+
                 var tb = new TextBlock
                 {
                     Text = bubble.TranslatedText,
                     Foreground = pillFg,
                     FontFamily = new System.Windows.Media.FontFamily(fontFamily),
                     FontWeight = FontWeights.SemiBold,
-                    FontSize = Math.Max(9.5, Math.Min(20.0, bh / 2.8)),
+                    FontSize = calculatedFontSize,
                     TextWrapping = TextWrapping.Wrap,
                     TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -710,7 +757,7 @@ namespace TheOneTranslator.Views
                 item.Bubbles = bubbles;
 
                 // Inpaint and generate clean composite bitmap
-                var inpaintedBmp = _lensService.GenerateInpaintedBitmap(item.OriginalBitmap, bubbles, _isMangaMode);
+                var inpaintedBmp = _lensService.GenerateInpaintedBitmap(item.OriginalBitmap, bubbles, _isMangaMode, _fontSizeOffset);
                 item.InpaintedBitmap = inpaintedBmp;
                 item.InpaintedSource = ImageLensService.BitmapToBitmapSource(inpaintedBmp);
 
@@ -946,6 +993,50 @@ namespace TheOneTranslator.Views
                 Process.Start(new ProcessStartInfo("explorer.exe", outDir) { UseShellExecute = true });
             }
             catch { }
+        }
+
+        private static double CalculateFittingWpfFontSize(
+            string text,
+            string primaryFontName,
+            FontWeight weight,
+            double targetSize,
+            double maxWidth,
+            double maxHeight)
+        {
+            if (string.IsNullOrWhiteSpace(text) || maxWidth <= 8 || maxHeight <= 8)
+                return Math.Clamp(targetSize, 8.5, 36.0);
+
+            var typeface = new Typeface(
+                new System.Windows.Media.FontFamily(primaryFontName),
+                FontStyles.Normal,
+                weight,
+                FontStretches.Normal);
+
+            double startSize = Math.Clamp(Math.Min(targetSize * 1.05, targetSize + 1.0), 8.5, 40.0);
+
+            for (double size = startSize; size >= 8.0; size -= 0.5)
+            {
+                var formatted = new FormattedText(
+                    text,
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,
+                    typeface,
+                    size,
+                    System.Windows.Media.Brushes.Black,
+                    1.0)
+                {
+                    MaxTextWidth = Math.Max(10, maxWidth),
+                    MaxTextHeight = Math.Max(10, maxHeight),
+                    Trimming = TextTrimming.WordEllipsis
+                };
+
+                if (formatted.Height <= maxHeight && formatted.Width <= maxWidth + 4)
+                {
+                    return size;
+                }
+            }
+
+            return Math.Max(8.0, targetSize * 0.75);
         }
 
         protected override void OnClosed(EventArgs e)
