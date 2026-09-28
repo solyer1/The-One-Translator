@@ -534,33 +534,12 @@ namespace TheOneTranslator.Views
                     cornerRadius = 4;
                     borderThick = new Thickness(0);
                 }
-                else if (!_isMangaMode)
-                {
-                    bool isLight = bubble.BackgroundColor.R >= 160 && bubble.BackgroundColor.G >= 160 && bubble.BackgroundColor.B >= 160;
-                    if (isLight)
-                    {
-                        pillBg = new SolidColorBrush(Colors.White);
-                        pillFg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F0F14"));
-                        pillBorder = System.Windows.Media.Brushes.Transparent;
-                        cornerRadius = 4;
-                        borderThick = new Thickness(0);
-                    }
-                    else
-                    {
-                        // Google Lens Overlay for dark photo regions
-                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC0E0E18"));
-                        pillFg = System.Windows.Media.Brushes.White;
-                        pillBorder = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#35FFFFFF"));
-                        cornerRadius = 5;
-                        borderThick = new Thickness(1);
-                    }
-                }
                 else
                 {
                     pillBg = new SolidColorBrush(bubble.BackgroundColor);
                     pillFg = new SolidColorBrush(bubble.TextColor);
                     pillBorder = System.Windows.Media.Brushes.Transparent;
-                    cornerRadius = Math.Min(16, Math.Min(bw, bh) / 3);
+                    cornerRadius = Math.Min(8, Math.Min(bw, bh) / 4);
                     borderThick = new Thickness(0);
                 }
 

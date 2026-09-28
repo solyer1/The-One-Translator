@@ -297,88 +297,85 @@ namespace TheOneTranslator.Services
                 w = Math.Clamp(w, 1, image.Width - x1);
                 h = Math.Clamp(h, 1, image.Height - y1);
 
-                // Sample points around and inside the text area to determine paper/background tone
-                double cx = x1 + (w / 2.0);
-                double cy = y1 + (h / 2.0);
-                double rx = Math.Max(2.0, w * 0.45);
-                double ry = Math.Max(2.0, h * 0.45);
+                // Sample points along the outer perimeter / edges of the bounding box.
+                // The perimeter represents the pure background canvas (manga paper, anime dialogue bar, etc.)
+                // because the text characters are located inside the interior of the bounding box.
+                var perimeterPixels = new List<System.Drawing.Color>();
 
-                int lightCount = 0;
-                int darkCount = 0;
-                long lightR = 0, lightG = 0, lightB = 0;
-                long darkR = 0;
-                int totalSampled = 0;
+                int stepsX = Math.Max(4, Math.Min(30, w / 4));
+                int stepsY = Math.Max(3, Math.Min(20, h / 4));
 
-                // Sample points on an interior grid
-                for (double fy = -0.85; fy <= 0.85; fy += 0.2)
+                // Top & Bottom edges
+                for (int i = 0; i <= stepsX; i++)
                 {
-                    for (double fx = -0.85; fx <= 0.85; fx += 0.2)
-                    {
-                        int px = (int)(cx + fx * rx);
-                        int py = (int)(cy + fy * ry);
-                        if (px >= 0 && px < image.Width && py >= 0 && py < image.Height)
-                        {
-                            var color = image.GetPixel(px, py);
-                            int lum = (int)((color.R * 299 + color.G * 587 + color.B * 114) / 1000);
-                            totalSampled++;
+                    int px = Math.Clamp(x1 + (int)(i * (w - 1) / (float)stepsX), 0, image.Width - 1);
+                    int pyTop = Math.Clamp(y1, 0, image.Height - 1);
+                    int pyBot = Math.Clamp(y1 + h - 1, 0, image.Height - 1);
 
-                            if (lum >= 140)
-                            {
-                                lightCount++;
-                                lightR += color.R;
-                                lightG += color.G;
-                                lightB += color.B;
-                            }
-                            else if (lum <= 70)
-                            {
-                                darkCount++;
-                                darkR += lum;
-                            }
-                        }
-                    }
+                    perimeterPixels.Add(image.GetPixel(px, pyTop));
+                    perimeterPixels.Add(image.GetPixel(px, pyBot));
                 }
 
-                // In manga, speech bubbles are on white/light paper!
-                // If ANY light paper pixels exist (lightCount >= 1), it is a white/light bubble!
-                if (lightCount >= 1)
+                // Left & Right edges
+                for (int j = 1; j < stepsY; j++)
                 {
-                    byte avgR = (byte)(lightR / lightCount);
-                    byte avgG = (byte)(lightG / lightCount);
-                    byte avgB = (byte)(lightB / lightCount);
+                    int py = Math.Clamp(y1 + (int)(j * (h - 1) / (float)stepsY), 0, image.Height - 1);
+                    int pxLeft = Math.Clamp(x1, 0, image.Width - 1);
+                    int pxRight = Math.Clamp(x1 + w - 1, 0, image.Width - 1);
 
-                    bool isColorComic = Math.Abs(avgR - avgG) > 20 || Math.Abs(avgG - avgB) > 20;
+                    perimeterPixels.Add(image.GetPixel(pxLeft, py));
+                    perimeterPixels.Add(image.GetPixel(pxRight, py));
+                }
 
-                    if (!isColorComic && avgR >= 180)
+                if (perimeterPixels.Count > 0)
+                {
+                    long sumR = 0, sumG = 0, sumB = 0;
+                    foreach (var c in perimeterPixels)
                     {
+                        sumR += c.R;
+                        sumG += c.G;
+                        sumB += c.B;
+                    }
+
+                    byte avgR = (byte)(sumR / perimeterPixels.Count);
+                    byte avgG = (byte)(sumG / perimeterPixels.Count);
+                    byte avgB = (byte)(sumB / perimeterPixels.Count);
+
+                    double bgLuminance = (avgR * 299 + avgG * 587 + avgB * 114) / 1000.0;
+
+                    // Check for near-white manga paper (grayscale white bubble)
+                    bool isNearWhite = avgR >= 200 && avgG >= 200 && avgB >= 200 &&
+                                       Math.Abs(avgR - avgG) < 20 && Math.Abs(avgG - avgB) < 20;
+
+                    if (isNearWhite)
+                    {
+                        // Clean pure white for manga bubble
                         bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                        bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                    }
+                    else if (bgLuminance >= 135)
+                    {
+                        // Light background (cream paper, pastel bubble, light banner)
+                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
+                        bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
                     }
                     else
                     {
+                        // Dark background (anime dialogue bar, night scene, dark subtitle banner)
                         bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
+                        bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
                     }
-                    bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                    return;
                 }
-                // Only if there is zero light paper and region is truly pitch black:
-                else if (darkCount > 15 && totalSampled > 0 && (darkR / darkCount) < 35)
-                {
-                    bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(10, 10, 15);
-                    bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
-                }
-                else
-                {
-                    // Clean white speech bubble
-                    bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
-                    bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
-                }
+
+                // Fallback
+                bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
             }
             catch
             {
-                bubble.BackgroundColor = isMangaMode
-                    ? System.Windows.Media.Color.FromRgb(255, 255, 255)
-                    : System.Windows.Media.Color.FromArgb(220, 14, 14, 24);
-                bubble.TextColor = isMangaMode
-                    ? System.Windows.Media.Color.FromRgb(15, 15, 20)
-                    : System.Windows.Media.Color.FromRgb(255, 255, 255);
+                bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
             }
         }
 
@@ -455,70 +452,26 @@ namespace TheOneTranslator.Services
                     w = Math.Min(original.Width - x, Math.Max(15, w));
                     h = Math.Min(original.Height - y, Math.Max(12, h));
 
-                    System.Drawing.Color gdiBg;
-                    System.Drawing.Color gdiFg;
+                    // 1. Paint the background to completely erase original text and seamlessly blend into the image
+                    // (100% opaque fill, no translucency that lets old text shine through, no artificial borders!)
+                    var gdiBg = System.Drawing.Color.FromArgb(255, bubble.BackgroundColor.R, bubble.BackgroundColor.G, bubble.BackgroundColor.B);
+                    var gdiFg = System.Drawing.Color.FromArgb(255, bubble.TextColor.R, bubble.TextColor.G, bubble.TextColor.B);
 
-                    bool isLightPaper = (bubble.BackgroundColor.R >= 160 && bubble.BackgroundColor.G >= 160 && bubble.BackgroundColor.B >= 160);
-                    bool isInverted = (bubble.TextColor.R > 200 && bubble.BackgroundColor.R < 80);
+                    int pad = 3;
+                    int px = Math.Max(0, x - pad);
+                    int py = Math.Max(0, y - pad);
+                    int pw = Math.Min(original.Width - px, w + (pad * 2));
+                    int ph = Math.Min(original.Height - py, h + (pad * 2));
 
-                    if (isMangaMode || isLightPaper)
+                    int radius = Math.Min(8, Math.Min(pw, ph) / 4);
+                    using (var path = CreateRoundedRectanglePath(new Rectangle(px, py, pw, ph), radius))
+                    using (var bgBrush = new SolidBrush(gdiBg))
                     {
-                        // Clean Comic/Manga scanlation style:
-                        // Pure white paper background and crisp black text
-                        if (isInverted)
-                        {
-                            gdiBg = System.Drawing.Color.FromArgb(255, 10, 10, 15);
-                            gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
-                        }
-                        else
-                        {
-                            bool isColor = Math.Abs(bubble.BackgroundColor.R - bubble.BackgroundColor.G) > 20 ||
-                                           Math.Abs(bubble.BackgroundColor.G - bubble.BackgroundColor.B) > 20;
-
-                            if (isColor && bubble.BackgroundColor.R > 100)
-                            {
-                                gdiBg = System.Drawing.Color.FromArgb(255, bubble.BackgroundColor.R, bubble.BackgroundColor.G, bubble.BackgroundColor.B);
-                            }
-                            else
-                            {
-                                // Pristine white manga bubble interior
-                                gdiBg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
-                            }
-                            gdiFg = System.Drawing.Color.FromArgb(255, 15, 15, 20);
-                        }
-
-                        using var bgBrush = new SolidBrush(gdiBg);
-
-                        // 1. Paint the original text with the background color
-                        // Using a smooth rounded rectangle covering the exact text bounds + small bleed padding
-                        // to guarantee every stroke of the original text is painted over (no peeking letters!),
-                        // leaving speech bubble outlines, character hair, tails, and artwork 100% visible and untouched!
-                        int pad = 2;
-                        int px = Math.Max(0, x - pad);
-                        int py = Math.Max(0, y - pad);
-                        int pw = Math.Min(original.Width - px, w + (pad * 2));
-                        int ph = Math.Min(original.Height - py, h + (pad * 2));
-
-                        int radius = Math.Min(8, Math.Min(pw, ph) / 4);
-                        using var path = CreateRoundedRectanglePath(new Rectangle(px, py, pw, ph), radius);
                         g.FillPath(bgBrush, path);
-                    }
-                    else
-                    {
-                        // Dark background photo in Lens mode: Sleek translucent dark pill with crisp white text
-                        gdiBg = System.Drawing.Color.FromArgb(220, 14, 14, 24);
-                        gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
-
-                        int radius = Math.Min(6, Math.Min(w, h) / 4);
-                        using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), Math.Max(3, radius));
-                        using var bgBrush = new SolidBrush(gdiBg);
-                        using var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(50, 255, 255, 255), 1f);
-                        g.FillPath(bgBrush, path);
-                        g.DrawPath(borderPen, path);
                     }
 
                     // 2. Replace the translated text ON THE EXACT COORDINATES where the original text was
-                    using (var shadowBrush = new SolidBrush(System.Drawing.Color.FromArgb(170, 0, 0, 0)))
+                    using (var shadowBrush = new SolidBrush(System.Drawing.Color.FromArgb(180, 0, 0, 0)))
                     using (var textBrush = new SolidBrush(gdiFg))
                     {
                         var textRect = new RectangleF(x, y, w, h);
@@ -533,7 +486,8 @@ namespace TheOneTranslator.Services
                                 Trimming = StringTrimming.Word
                             };
 
-                            if (!isMangaMode && gdiFg.R > 200)
+                            // If text is white/light on dark background, add subtle drop shadow for crisp readability
+                            if (gdiFg.R > 200 && gdiFg.G > 200 && gdiFg.B > 200)
                             {
                                 var shadowRect = new RectangleF(textRect.X + 1.2f, textRect.Y + 1.2f, textRect.Width, textRect.Height);
                                 g.DrawString(bubble.TranslatedText, font, shadowBrush, shadowRect, stringFormat);
