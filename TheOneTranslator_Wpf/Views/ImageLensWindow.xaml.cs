@@ -48,6 +48,8 @@ namespace TheOneTranslator.Views
 
         private CancellationTokenSource? _activeCts;
 
+        private bool _isInitializing = false;
+
         public ImageLensWindow(ImageLensService lensService, ConfigService configService, AiService aiService, string? initialProvider = null, string? initialModel = null, string? initialApiKey = null)
         {
             InitializeComponent();
@@ -69,20 +71,28 @@ namespace TheOneTranslator.Views
             }
 
             // Populate Providers (Custom Providers + Built-in)
-            var providerNames = new List<string>(_configService.Config.Providers.Keys);
-            foreach (var cp in _configService.Config.CustomProviders.Keys)
+            _isInitializing = true;
+            try
             {
-                if (!providerNames.Contains(cp)) providerNames.Add(cp);
-            }
-            StudioProviderComboBox.ItemsSource = providerNames;
+                var providerNames = new List<string>(_configService.Config.Providers.Keys);
+                foreach (var cp in _configService.Config.CustomProviders.Keys)
+                {
+                    if (!providerNames.Contains(cp)) providerNames.Add(cp);
+                }
+                StudioProviderComboBox.ItemsSource = providerNames;
 
-            string targetProv = initialProvider ?? "";
-            if (string.IsNullOrEmpty(targetProv) || !providerNames.Contains(targetProv))
-            {
-                targetProv = providerNames.FirstOrDefault() ?? "Gemini";
+                string targetProv = initialProvider ?? "";
+                if (string.IsNullOrEmpty(targetProv) || !providerNames.Contains(targetProv))
+                {
+                    targetProv = providerNames.FirstOrDefault() ?? "Gemini";
+                }
+                StudioProviderComboBox.SelectedItem = targetProv;
+                PopulateModelsForProvider(targetProv, initialModel);
             }
-            StudioProviderComboBox.SelectedItem = targetProv;
-            PopulateModelsForProvider(targetProv, initialModel);
+            finally
+            {
+                _isInitializing = false;
+            }
 
             // Register key bindings for Hold Space to peek
             PreviewKeyDown += OnWindowPreviewKeyDown;
@@ -94,7 +104,17 @@ namespace TheOneTranslator.Views
             var models = new List<string>();
             if (_configService.Config.CustomProviders.TryGetValue(pname, out var cp))
             {
-                if (!string.IsNullOrEmpty(cp.SelectedModel)) models.Add(cp.SelectedModel);
+                if (cp.Models != null)
+                {
+                    foreach (var m in cp.Models)
+                    {
+                        if (!models.Contains(m)) models.Add(m);
+                    }
+                }
+                if (!string.IsNullOrEmpty(cp.SelectedModel) && !models.Contains(cp.SelectedModel))
+                {
+                    models.Add(cp.SelectedModel);
+                }
             }
             if (_configService.Config.ProviderModels.TryGetValue(pname, out var pml))
             {
@@ -107,12 +127,28 @@ namespace TheOneTranslator.Views
             {
                 if (!models.Contains(ps.SelectedModel)) models.Add(ps.SelectedModel);
             }
+
+            if (!string.IsNullOrEmpty(preferredModel) && !models.Contains(preferredModel))
+            {
+                models.Add(preferredModel);
+            }
+
             if (!models.Any()) models.Add("default");
 
             StudioModelComboBox.ItemsSource = models;
-            if (!string.IsNullOrEmpty(preferredModel) && models.Contains(preferredModel))
+
+            string targetModel = preferredModel ?? "";
+            if (!string.IsNullOrEmpty(targetModel) && models.Contains(targetModel))
             {
-                StudioModelComboBox.SelectedItem = preferredModel;
+                StudioModelComboBox.SelectedItem = targetModel;
+            }
+            else if (_configService.Config.CustomProviders.TryGetValue(pname, out var cp2) && !string.IsNullOrEmpty(cp2.SelectedModel) && models.Contains(cp2.SelectedModel))
+            {
+                StudioModelComboBox.SelectedItem = cp2.SelectedModel;
+            }
+            else if (_configService.Config.Providers.TryGetValue(pname, out var ps2) && !string.IsNullOrEmpty(ps2.SelectedModel) && models.Contains(ps2.SelectedModel))
+            {
+                StudioModelComboBox.SelectedItem = ps2.SelectedModel;
             }
             else
             {
@@ -122,6 +158,7 @@ namespace TheOneTranslator.Views
 
         private void OnStudioProviderChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_isInitializing) return;
             if (StudioProviderComboBox.SelectedItem is not string pname) return;
             PopulateModelsForProvider(pname);
         }
@@ -135,8 +172,16 @@ namespace TheOneTranslator.Views
         {
             if (!string.IsNullOrEmpty(provider) && StudioProviderComboBox.ItemsSource is List<string> list && list.Contains(provider))
             {
-                StudioProviderComboBox.SelectedItem = provider;
-                PopulateModelsForProvider(provider, model);
+                _isInitializing = true;
+                try
+                {
+                    StudioProviderComboBox.SelectedItem = provider;
+                    PopulateModelsForProvider(provider, model);
+                }
+                finally
+                {
+                    _isInitializing = false;
+                }
             }
         }
 
