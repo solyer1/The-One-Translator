@@ -1,0 +1,318 @@
+<Window x:Class="TheOneTranslator.Views.ImageLensWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Manga &amp; Image Lens Studio — The One Translator"
+        Height="840" Width="1360" MinHeight="620" MinWidth="980"
+        WindowStartupLocation="CenterScreen"
+        Background="#0A0A14"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI"
+        Icon="../app.ico">
+
+    <Window.Resources>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#252540"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="0.88"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ToolbarIconBtn" TargetType="Button" BasedOn="{StaticResource ModernBtn}">
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="2,0"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <!-- Header -->
+            <RowDefinition Height="Auto"/>
+            <!-- Toolbar -->
+            <RowDefinition Height="Auto"/>
+            <!-- Main Content Area -->
+            <RowDefinition Height="*"/>
+            <!-- Status Bar -->
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Background="#121224" BorderBrush="#252545" BorderThickness="0,0,0,1" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="📖" FontSize="20" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                    <StackPanel>
+                        <TextBlock Text="MANGA &amp; IMAGE LENS STUDIO" FontWeight="Bold" FontSize="14" Foreground="#00F0FF"/>
+                        <TextBlock Text="Google Lens In-Place Translation • Manga Speech Bubble Inpainting • Batch Queue" FontSize="11" Foreground="#8888AA"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="ActiveProviderModelTag" Text="Gemini • gemini-2.0-flash" Foreground="#00E5A0" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- TOOLBAR -->
+        <Border Grid.Row="1" Background="#18182D" BorderBrush="#252545" BorderThickness="0,0,0,1" Padding="10,8">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Mode Toggle -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="MODE:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Button x:Name="ModeMangaBtn" Content="📖 Manga / Comic" Click="OnModeMangaClicked" Style="{StaticResource ToolbarIconBtn}" Background="#6C63FF" Foreground="White" ToolTip="Specialized for Japanese manga &amp; comics (Vertical tategaki, right-to-left panels, speech bubble inpainting)"/>
+                    <Button x:Name="ModeLensBtn" Content="🔍 Google Lens" Click="OnModeLensClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" Foreground="#8888AA" ToolTip="General image &amp; signboard translation (Horizontal pills, signs, game CGs)"/>
+                </StackPanel>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
+                <!-- Target Language -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="TO:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="TargetLangComboBox" Width="130" Height="28" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                </StackPanel>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
+                <!-- Translate Actions -->
+                <Button x:Name="TranslateCurrentBtn" Content="⚡ Translate Page" Click="OnTranslateCurrentClicked" Style="{StaticResource ToolbarIconBtn}" Background="#00F0FF" Foreground="#0A0A14" FontWeight="Bold" Margin="0,0,6,0" ToolTip="Translate the currently viewed image with AI Vision"/>
+                <Button x:Name="TranslateAllBtn" Content="⚡ Translate All (Batch)" Click="OnTranslateAllClicked" Style="{StaticResource ToolbarIconBtn}" Background="#0D7377" Foreground="#E8E8F0" FontWeight="Bold" Margin="0,0,12,0" ToolTip="Translate all queued images in sequence"/>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
+                <!-- Comparison Tools -->
+                <Button x:Name="PeekOriginalBtn" Content="👁️ Peek Original" Click="OnPeekOriginalClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" ToolTip="Click or hold Spacebar to hide translations and view raw artwork"/>
+                <Button x:Name="SplitSliderToggleBtn" Content="↔ Split View" Click="OnSplitSliderToggleClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" ToolTip="Toggle Before/After comparison slider"/>
+                <Button x:Name="SideBySideBtn" Content="◫ Side-by-Side" Click="OnSideBySideToggleClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" ToolTip="View original and translated pages side by side"/>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
+                <!-- Zoom Controls -->
+                <Button Content="➖" Click="OnZoomOutClicked" Style="{StaticResource ToolbarIconBtn}" Width="28" ToolTip="Zoom Out"/>
+                <TextBlock x:Name="ZoomPercentLabel" Text="100%" Foreground="#00E5A0" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0"/>
+                <Button Content="➕" Click="OnZoomInClicked" Style="{StaticResource ToolbarIconBtn}" Width="28" ToolTip="Zoom In"/>
+                <Button Content="Fit" Click="OnZoomFitClicked" Style="{StaticResource ToolbarIconBtn}" Margin="4,0,2,0" ToolTip="Fit to Window"/>
+                <Button Content="100%" Click="OnZoom100Clicked" Style="{StaticResource ToolbarIconBtn}" Margin="2,0,12,0" ToolTip="Actual Size (1:1)"/>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
+                <!-- Save Actions -->
+                <Button Content="💾 Save Page" Click="OnSaveCurrentClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" ToolTip="Save translated image with inpainted dialogue to output folder"/>
+                <Button Content="💾 Save All" Click="OnSaveAllClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" ToolTip="Save all translated pages in batch"/>
+                <Button Content="📂 Open Folder" Click="OnOpenOutputFolderClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" ToolTip="Open image_translate_output folder in File Explorer"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- MAIN BODY (LEFT QUEUE + RIGHT VIEWER) -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <!-- Queue / Filmstrip (Left) -->
+                <ColumnDefinition Width="220" MinWidth="160" MaxWidth="340"/>
+                <ColumnDefinition Width="Auto"/>
+                <!-- Canvas Viewer (Right) -->
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: QUEUE & FILMSTRIP -->
+            <Border Grid.Column="0" Background="#10101F" BorderBrush="#252545" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Queue Toolbar -->
+                    <Border Grid.Row="0" Background="#16162A" Padding="8,8" BorderBrush="#252545" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="PAGE QUEUE" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="QueueCountLabel" Text="0 Pages" FontSize="11" Foreground="#00F0FF" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="➕ Add Images" Click="OnAddImagesClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" FontSize="11" Padding="6,4" Margin="0,0,3,0"/>
+                                <Button Grid.Column="1" Content="📋 Paste" Click="OnPasteImageClicked" Style="{StaticResource ModernBtn}" Background="#252540" FontSize="11" Padding="6,4" Margin="0,0,3,0" ToolTip="Paste image from clipboard (Ctrl+V)"/>
+                                <Button Grid.Column="2" Content="🗑" Click="OnClearAllClicked" Style="{StaticResource ModernBtn}" Background="#3A1C28" Foreground="#FF5F6D" FontSize="11" Padding="6,4" ToolTip="Clear Queue"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Filmstrip ListBox -->
+                    <ListBox Grid.Row="1" x:Name="QueueListBox" Background="Transparent" BorderThickness="0"
+                             SelectionChanged="OnQueueSelectionChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             Padding="4">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Margin" Value="0,2,0,4"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="ItemBorder" Background="#18182E" CornerRadius="8" BorderBrush="#282846" BorderThickness="2" Padding="6">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#00F0FF"/>
+                                                    <Setter TargetName="ItemBorder" Property="Background" Value="#20203C"/>
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ItemBorder" Property="Background" Value="#242442"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <!-- Thumbnail -->
+                                    <Border Background="#0C0C14" CornerRadius="6" Height="100" Margin="0,0,0,4" ClipToBounds="True">
+                                        <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                                    </Border>
+                                    <!-- Info Bar -->
+                                    <Grid>
+                                        <TextBlock Text="{Binding FileName}" FontSize="11" Foreground="#E8E8F0" TextTrimming="CharacterEllipsis" MaxWidth="120" VerticalAlignment="Center"/>
+                                        <Border Background="{Binding StatusColor}" CornerRadius="4" Padding="5,1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Status}" FontSize="9" FontWeight="Bold" Foreground="#0A0A14"/>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!-- SPLITTER -->
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#252545"/>
+
+            <!-- RIGHT: MAIN CANVAS VIEWER -->
+            <Grid Grid.Column="2" x:Name="ViewerContainer" Background="#0C0C16" ClipToBounds="True">
+                <!-- Empty State Prompt -->
+                <StackPanel x:Name="EmptyPromptPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Visible">
+                    <TextBlock Text="🖼️" FontSize="48" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    <TextBlock Text="No Image Loaded" FontSize="18" FontWeight="Bold" Foreground="#8888AA" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                    <TextBlock Text="Drag &amp; drop manga pages here, or click ➕ Add Images / 📋 Paste" FontSize="12" Foreground="#555577" HorizontalAlignment="Center" Margin="0,0,0,14"/>
+                    <Button Content="➕ Add Images to Queue" Click="OnAddImagesClicked" Style="{StaticResource ModernBtn}" Background="#00F0FF" Foreground="#0A0A14" FontWeight="Bold" HorizontalAlignment="Center" Padding="14,8"/>
+                </StackPanel>
+
+                <!-- Single / Lens View Container -->
+                <ScrollViewer x:Name="CanvasScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              PanningMode="Both" PreviewMouseWheel="OnCanvasMouseWheel" PreviewMouseDown="OnCanvasMouseDown"
+                              PreviewMouseMove="OnCanvasMouseMove" PreviewMouseUp="OnCanvasMouseUp" Visibility="Collapsed">
+                    <Grid x:Name="CanvasTransformRoot" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.LayoutTransform>
+                            <ScaleTransform x:Name="ZoomTransform" ScaleX="1.0" ScaleY="1.0"/>
+                        </Grid.LayoutTransform>
+
+                        <!-- Base Image (Original) -->
+                        <Image x:Name="OriginalDisplayImage" Stretch="None"/>
+
+                        <!-- Inpainted Image Layer (Used in Inpaint view / Split View) -->
+                        <Image x:Name="InpaintedDisplayImage" Stretch="None" Visibility="Visible"/>
+
+                        <!-- Lens Interactive Overlay Canvas -->
+                        <Canvas x:Name="LensOverlayCanvas" Visibility="Visible"/>
+
+                        <!-- Split Comparison Slider Line & Handle -->
+                        <Grid x:Name="SplitSliderRoot" Visibility="Collapsed">
+                            <Line x:Name="SplitDividerLine" Y1="0" Stroke="#00F0FF" StrokeThickness="2"/>
+                            <Border x:Name="SplitHandle" Width="32" Height="32" CornerRadius="16" Background="#00F0FF"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="SizeWE"
+                                    MouseLeftButtonDown="OnSplitHandleMouseDown" MouseMove="OnSplitHandleMouseMove" MouseLeftButtonUp="OnSplitHandleMouseUp">
+                                <TextBlock Text="↔" FontSize="16" FontWeight="Bold" Foreground="#0A0A14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- Side-by-Side Dual View Container -->
+                <Grid x:Name="SideBySideContainer" Visibility="Collapsed" Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="4"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="#101020" CornerRadius="8" BorderBrush="#252545" BorderThickness="1" ClipToBounds="True">
+                        <Grid>
+                            <TextBlock Text="ORIGINAL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="10,8" VerticalAlignment="Top" HorizontalAlignment="Left"/>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <Image x:Name="SideOriginalImage" Stretch="Uniform" Margin="8,28,8,8"/>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#252545"/>
+
+                    <Border Grid.Column="2" Background="#101020" CornerRadius="8" BorderBrush="#00F0FF" BorderThickness="1" ClipToBounds="True">
+                        <Grid>
+                            <TextBlock Text="TRANSLATED (INPAINTED)" FontWeight="Bold" FontSize="11" Foreground="#00F0FF" Margin="10,8" VerticalAlignment="Top" HorizontalAlignment="Left"/>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                <Image x:Name="SideTranslatedImage" Stretch="Uniform" Margin="8,28,8,8"/>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- STATUS BAR -->
+        <Border Grid.Row="3" Background="#10101E" BorderBrush="#252545" BorderThickness="0,1,0,0" Padding="12,5">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusMessageLabel" Text="Ready • Load images or manga pages to begin." Foreground="#8888AA" FontSize="11"/>
+                </StackPanel>
+
+                <ProgressBar Grid.Column="1" x:Name="BatchProgressBar" Width="140" Height="10" Margin="0,0,16,0" Visibility="Collapsed"
+                             Foreground="#00F0FF" Background="#252540" BorderThickness="0"/>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="ImageDimensionsLabel" Text="0 × 0 px" Foreground="#666688" FontSize="11" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="BubbleCountLabel" Text="0 Bubbles" Foreground="#00E5A0" FontSize="11" FontWeight="Bold"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -25,6 +25,8 @@ namespace TheOneTranslator.Views
         private readonly AiService _aiService;
         private readonly OcrService _ocrService;
         private readonly AutoTranslateService _autoTranslateService;
+        private readonly ImageLensService _imageLensService;
+        private ImageLensWindow? _imageLensWindow;
         private AutoTranslateOverlayWindow? _autoTranslateOverlayWindow;
         private HotkeyService? _hotkeyService;
 
@@ -45,6 +47,7 @@ namespace TheOneTranslator.Views
             _aiService = new AiService(_configService, _contextManager);
             _ocrService = new OcrService();
             _autoTranslateService = new AutoTranslateService(_aiService, _ocrService, _configService);
+            _imageLensService = new ImageLensService(_aiService, _ocrService, _configService);
             _autoTranslateService.TranslationCompleted += OnAutoTranslateCompleted;
             _autoTranslateService.StatusChanged += OnAutoTranslateServiceStatusChanged;
             _autoTranslateService.Stopped += OnAutoTranslateServiceStopped;
@@ -1203,6 +1206,13 @@ namespace TheOneTranslator.Views
             var files = (string[])e.Data.GetData(DataFormats.FileDrop);
             if (files == null || files.Length == 0) return;
 
+            if (files.Length > 1)
+            {
+                LogSystem($"Opening {files.Length} dropped images in Manga & Image Lens Studio...");
+                OpenImageLensStudio(files);
+                return;
+            }
+
             string filePath = files[0];
             string ext = System.IO.Path.GetExtension(filePath).ToLowerInvariant();
             if (ext is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".webp"))
@@ -1302,6 +1312,36 @@ namespace TheOneTranslator.Views
         }
 
         // ===================== QUICK ACTIONS =====================
+        private void OnOpenImageLensStudioClicked(object sender, RoutedEventArgs e)
+        {
+            OpenImageLensStudio();
+        }
+
+        public ImageLensWindow OpenImageLensStudio(IEnumerable<string>? initialFiles = null)
+        {
+            if (_imageLensWindow == null || !_imageLensWindow.IsLoaded)
+            {
+                _imageLensWindow = new ImageLensWindow(_imageLensService, _configService, _aiService)
+                {
+                    Owner = this
+                };
+                _imageLensWindow.Closed += (s, e) => { _imageLensWindow = null; };
+            }
+
+            if (initialFiles != null && initialFiles.Any())
+            {
+                _imageLensWindow.AddImageFiles(initialFiles);
+            }
+
+            _imageLensWindow.Show();
+            if (_imageLensWindow.WindowState == WindowState.Minimized)
+            {
+                _imageLensWindow.WindowState = WindowState.Normal;
+            }
+            _imageLensWindow.Activate();
+            return _imageLensWindow;
+        }
+
         private void OnAddLanguageClicked(object sender, RoutedEventArgs e)
         {
             var dialog = new AddLanguageDialog(_configService) { Owner = this };

@@ -116,6 +116,13 @@
                         <TextBlock Text="  v.4 by Solyer" FontSize="11" Foreground="#F0F0FF" VerticalAlignment="Center" Opacity="0.85"/>
                     </StackPanel>
 
+                    <!-- Quick Manga / Studio Shortcut -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button Content="📖 Manga &amp; Lens Studio" Click="OnOpenImageLensStudioClicked"
+                                Style="{StaticResource ModernBtn}" Background="#35FFFFFF" Foreground="White" FontSize="11" Padding="10,5"
+                                ToolTip="Open the Manga &amp; Image Lens Studio (Google Lens overlays, speech bubble inpainting, batch pages)"/>
+                    </StackPanel>
+
                     <!-- Caption Buttons -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button Content="—" Click="OnMinimizeClicked" Style="{StaticResource CaptionBtn}" FontSize="12"/>
@@ -281,6 +288,24 @@
                                                 <ComboBoxItem Content="Large (+40%)"/>
                                                 <ComboBoxItem Content="Extra Large (+80%)"/>
                                             </ComboBox>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- MANGA & IMAGE LENS STUDIO CARD -->
+                                    <Border Background="#16162A" CornerRadius="8" BorderBrush="#2D2D45" BorderThickness="1" Padding="10,10" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,6">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="📖 MANGA &amp; IMAGE LENS" FontWeight="Bold" FontSize="11" Foreground="#00F0FF"/>
+                                                </StackPanel>
+                                                <Border Background="#252545" CornerRadius="4" Padding="5,1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock Text="STUDIO" FontSize="9" FontWeight="Bold" Foreground="#00F0FF"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock Text="Translate whole manga pages, comic panels &amp; images with Google Lens overlays &amp; speech bubble inpainting." FontSize="10" Foreground="#8888AA" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                            <Button Content="🚀 Open Manga &amp; Lens Studio" Click="OnOpenImageLensStudioClicked"
+                                                    Style="{StaticResource ModernBtn}" Background="#6C63FF" Foreground="White" FontWeight="Bold" Padding="10,7"
+                                                    ToolTip="Open the dedicated Manga &amp; Image Lens Studio window with batch queue, zoom/pan, speech bubble inpainting, and before/after split slider."/>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>

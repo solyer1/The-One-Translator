@@ -14,25 +14,30 @@ namespace TheOneTranslator.Services
             PropertyNameCaseInsensitive = true
         };
 
-        public string ConfigPath { get; private set; }
-        public string SessionsPath { get; private set; }
+        public string ConfigPath { get; private set; } = "";
+        public string SessionsPath { get; private set; } = "";
 
         public AppConfig Config { get; private set; } = new();
         public SessionsData SessionsData { get; private set; } = new();
 
         public ConfigService()
         {
-            // Look for config.json in current directory or parent directory
+            // Look for config.json in current directory or traversing upwards to root project dir
             string exeDir = AppDomain.CurrentDomain.BaseDirectory;
-            string parentDir = Directory.GetParent(exeDir)?.Parent?.Parent?.Parent?.FullName ?? exeDir;
-
-            string rootConfig = Path.Combine(parentDir, "config.json");
-            if (File.Exists(rootConfig))
+            string? searchDir = exeDir;
+            while (searchDir != null)
             {
-                ConfigPath = rootConfig;
-                SessionsPath = Path.Combine(parentDir, "sessions.json");
+                string candidate = Path.Combine(searchDir, "config.json");
+                if (File.Exists(candidate))
+                {
+                    ConfigPath = candidate;
+                    SessionsPath = Path.Combine(searchDir, "sessions.json");
+                    break;
+                }
+                searchDir = Directory.GetParent(searchDir)?.FullName;
             }
-            else
+
+            if (string.IsNullOrEmpty(ConfigPath))
             {
                 ConfigPath = Path.Combine(exeDir, "config.json");
                 SessionsPath = Path.Combine(exeDir, "sessions.json");

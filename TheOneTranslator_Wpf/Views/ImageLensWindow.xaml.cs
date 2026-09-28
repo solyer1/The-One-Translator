@@ -1,0 +1,783 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using Microsoft.Win32;
+using TheOneTranslator.Models;
+using TheOneTranslator.Services;
+using Brushes = System.Windows.Media.Brushes;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using Point = System.Windows.Point;
+
+namespace TheOneTranslator.Views
+{
+    public partial class ImageLensWindow : Window
+    {
+        private readonly ImageLensService _lensService;
+        private readonly ConfigService _configService;
+        private readonly AiService _aiService;
+
+        private readonly ObservableCollection<ImageLensItem> _queue = new();
+        private ImageLensItem? _currentItem;
+
+        private bool _isMangaMode = true;
+        private bool _isSplitView = false;
+        private bool _isSideBySide = false;
+        private bool _isPeeking = false;
+
+        private double _currentZoom = 1.0;
+        private Point _lastPanMousePos;
+        private bool _isPanning = false;
+
+        private bool _isDraggingSplitHandle = false;
+        private double _splitRatio = 0.5;
+
+        private CancellationTokenSource? _activeCts;
+
+        public ImageLensWindow(ImageLensService lensService, ConfigService configService, AiService aiService)
+        {
+            InitializeComponent();
+
+            _lensService = lensService;
+            _configService = configService;
+            _aiService = aiService;
+
+            QueueListBox.ItemsSource = _queue;
+
+            // Populate languages
+            var allLangs = _configService.GetAllLanguages();
+            TargetLangComboBox.ItemsSource = allLangs.Keys.ToList();
+            string lastLang = _configService.Config.Theme.LastLanguage ?? "English";
+            TargetLangComboBox.SelectedItem = allLangs.ContainsKey(lastLang) ? lastLang : allLangs.Keys.FirstOrDefault();
+            if (TargetLangComboBox.SelectedItem == null && allLangs.Count > 0)
+            {
+                TargetLangComboBox.SelectedIndex = 0;
+            }
+
+            // Display active model
+            var (pname, model, _) = GetActiveVisionProvider();
+            ActiveProviderModelTag.Text = $"{pname} • {model}";
+
+            // Register key bindings for Hold Space to peek
+            PreviewKeyDown += OnWindowPreviewKeyDown;
+            PreviewKeyUp += OnWindowPreviewKeyUp;
+        }
+
+        // ===================== MODE SWITCHING =====================
+        private void OnModeMangaClicked(object sender, RoutedEventArgs e)
+        {
+            _isMangaMode = true;
+            ModeMangaBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6C63FF"));
+            ModeMangaBtn.Foreground = Brushes.White;
+            ModeLensBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+            ModeLensBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+
+            StatusMessageLabel.Text = "Mode: Manga / Comic • Vertical Japanese (tategaki), right-to-left panels & bubble inpainting enabled.";
+            if (_currentItem != null) RenderCurrentItemView();
+        }
+
+        private void OnModeLensClicked(object sender, RoutedEventArgs e)
+        {
+            _isMangaMode = false;
+            ModeLensBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6C63FF"));
+            ModeLensBtn.Foreground = Brushes.White;
+            ModeMangaBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+            ModeMangaBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+
+            StatusMessageLabel.Text = "Mode: Google Lens • General document, signage, dialogue box & game CG translation.";
+            if (_currentItem != null) RenderCurrentItemView();
+        }
+
+        // ===================== QUEUE MANAGEMENT =====================
+        private void OnAddImagesClicked(object sender, RoutedEventArgs e)
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "Select Manga Pages or Images to Translate",
+                Multiselect = true,
+                Filter = "Image Files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.avif;*.tiff|All Files|*.*"
+            };
+
+            if (dlg.ShowDialog(this) == true && dlg.FileNames != null)
+            {
+                AddImageFiles(dlg.FileNames);
+            }
+        }
+
+        public void AddImageFiles(IEnumerable<string> filePaths)
+        {
+            foreach (var path in filePaths)
+            {
+                if (!File.Exists(path)) continue;
+                if (_queue.Any(q => q.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+
+                try
+                {
+                    using var bmp = new Bitmap(path);
+                    var item = new ImageLensItem
+                    {
+                        FilePath = path,
+                        FileName = System.IO.Path.GetFileName(path),
+                        OriginalBitmap = new Bitmap(bmp),
+                        OriginalSource = ImageLensService.BitmapToBitmapSource(bmp),
+                        Thumbnail = ImageLensService.CreateThumbnail(bmp, 140),
+                        Status = "Pending"
+                    };
+                    _queue.Add(item);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Failed to load image {path}: {ex.Message}");
+                }
+            }
+
+            UpdateQueueUi();
+            if (_currentItem == null && _queue.Count > 0)
+            {
+                QueueListBox.SelectedIndex = 0;
+            }
+        }
+
+        private void OnPasteImageClicked(object sender, RoutedEventArgs e)
+        {
+            if (Clipboard.ContainsImage())
+            {
+                var src = Clipboard.GetImage();
+                if (src != null)
+                {
+                    using var ms = new MemoryStream();
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(src));
+                    encoder.Save(ms);
+                    ms.Position = 0;
+
+                    using var bmp = new Bitmap(ms);
+                    string name = $"Pasted_Image_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+                    var item = new ImageLensItem
+                    {
+                        FilePath = "",
+                        FileName = name,
+                        OriginalBitmap = new Bitmap(bmp),
+                        OriginalSource = ImageLensService.BitmapToBitmapSource(bmp),
+                        Thumbnail = ImageLensService.CreateThumbnail(bmp, 140),
+                        Status = "Pending"
+                    };
+                    _queue.Add(item);
+                    UpdateQueueUi();
+                    QueueListBox.SelectedItem = item;
+                    StatusMessageLabel.Text = $"Pasted image added to queue: {name}";
+                }
+            }
+            else if (Clipboard.ContainsFileDropList())
+            {
+                var files = Clipboard.GetFileDropList().Cast<string>().ToArray();
+                AddImageFiles(files);
+            }
+            else
+            {
+                StatusMessageLabel.Text = "Clipboard does not contain an image or file.";
+            }
+        }
+
+        private void OnClearAllClicked(object sender, RoutedEventArgs e)
+        {
+            foreach (var item in _queue)
+            {
+                item.Dispose();
+            }
+            _queue.Clear();
+            _currentItem = null;
+            UpdateQueueUi();
+            RenderCurrentItemView();
+        }
+
+        private void UpdateQueueUi()
+        {
+            int total = _queue.Count;
+            int done = _queue.Count(q => q.Status == "Done");
+            QueueCountLabel.Text = total == 0 ? "0 Pages" : $"{total} Pages ({done} Done)";
+            EmptyPromptPanel.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+            CanvasScrollViewer.Visibility = total > 0 && !_isSideBySide ? Visibility.Visible : Visibility.Collapsed;
+            SideBySideContainer.Visibility = total > 0 && _isSideBySide ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnQueueSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (QueueListBox.SelectedItem is ImageLensItem item)
+            {
+                _currentItem = item;
+                RenderCurrentItemView();
+            }
+        }
+
+        // ===================== RENDERING & DISPLAY =====================
+        private void RenderCurrentItemView()
+        {
+            if (_currentItem == null || _currentItem.OriginalBitmap == null)
+            {
+                EmptyPromptPanel.Visibility = Visibility.Visible;
+                CanvasScrollViewer.Visibility = Visibility.Collapsed;
+                SideBySideContainer.Visibility = Visibility.Collapsed;
+                ImageDimensionsLabel.Text = "0 × 0 px";
+                BubbleCountLabel.Text = "0 Bubbles";
+                return;
+            }
+
+            EmptyPromptPanel.Visibility = Visibility.Collapsed;
+
+            int w = _currentItem.OriginalBitmap.Width;
+            int h = _currentItem.OriginalBitmap.Height;
+            ImageDimensionsLabel.Text = $"{w} × {h} px";
+            BubbleCountLabel.Text = $"{_currentItem.Bubbles.Count} Bubbles";
+
+            // Set source images
+            OriginalDisplayImage.Source = _currentItem.OriginalSource;
+            OriginalDisplayImage.Width = w;
+            OriginalDisplayImage.Height = h;
+
+            InpaintedDisplayImage.Width = w;
+            InpaintedDisplayImage.Height = h;
+            InpaintedDisplayImage.Source = _currentItem.InpaintedSource;
+
+            LensOverlayCanvas.Width = w;
+            LensOverlayCanvas.Height = h;
+
+            // Side by Side
+            SideOriginalImage.Source = _currentItem.OriginalSource;
+            SideTranslatedImage.Source = _currentItem.InpaintedSource ?? _currentItem.OriginalSource;
+
+            if (_isSideBySide)
+            {
+                CanvasScrollViewer.Visibility = Visibility.Collapsed;
+                SideBySideContainer.Visibility = Visibility.Visible;
+                return;
+            }
+
+            CanvasScrollViewer.Visibility = Visibility.Visible;
+            SideBySideContainer.Visibility = Visibility.Collapsed;
+
+            // Render interactive bubbles on Canvas
+            RenderLensOverlay();
+
+            // Update Split Slider & Peeking
+            UpdateSplitClip();
+        }
+
+        private void RenderLensOverlay()
+        {
+            LensOverlayCanvas.Children.Clear();
+            if (_currentItem == null || _currentItem.OriginalBitmap == null || _isPeeking)
+            {
+                LensOverlayCanvas.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            LensOverlayCanvas.Visibility = Visibility.Visible;
+            int imgW = _currentItem.OriginalBitmap.Width;
+            int imgH = _currentItem.OriginalBitmap.Height;
+
+            foreach (var bubble in _currentItem.Bubbles)
+            {
+                if (string.IsNullOrWhiteSpace(bubble.TranslatedText)) continue;
+
+                var pixelRect = bubble.GetPixelBounds(imgW, imgH);
+                double bx = Math.Max(0, pixelRect.X);
+                double by = Math.Max(0, pixelRect.Y);
+                double bw = Math.Max(24, Math.Min(imgW - bx, pixelRect.Width));
+                double bh = Math.Max(16, Math.Min(imgH - by, pixelRect.Height));
+
+                var border = new Border
+                {
+                    Width = bw,
+                    Height = bh,
+                    CornerRadius = new CornerRadius(_isMangaMode ? Math.Min(16, Math.Min(bw, bh) / 3) : 6),
+                    Background = new SolidColorBrush(bubble.BackgroundColor),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(120, bubble.TextColor.R, bubble.TextColor.G, bubble.TextColor.B)),
+                    BorderThickness = new Thickness(_isMangaMode ? 1.5 : 1),
+                    Padding = new Thickness(Math.Max(3, bw * 0.05), Math.Max(3, bh * 0.05), Math.Max(3, bw * 0.05), Math.Max(3, bh * 0.05)),
+                    Effect = new DropShadowEffect
+                    {
+                        BlurRadius = 6,
+                        ShadowDepth = 1,
+                        Opacity = 0.35,
+                        Color = Colors.Black
+                    },
+                    Cursor = Cursors.Hand
+                };
+
+                var tb = new TextBlock
+                {
+                    Text = bubble.TranslatedText,
+                    Foreground = new SolidColorBrush(bubble.TextColor),
+                    FontFamily = new System.Windows.Media.FontFamily(_isMangaMode ? "Comic Sans MS, Segoe UI" : "Segoe UI"),
+                    FontWeight = FontWeights.Bold,
+                    FontSize = Math.Max(9.0, Math.Min(18.0, bh / 3.0)),
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+
+                border.Child = tb;
+
+                // Tooltip showing original and translated
+                var tooltipSp = new StackPanel { MaxWidth = 320 };
+                tooltipSp.Children.Add(new TextBlock
+                {
+                    Text = $"ORIGINAL ({bubble.BubbleType.ToUpperInvariant()}):",
+                    FontSize = 10,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF")),
+                    Margin = new Thickness(0, 0, 0, 2)
+                });
+                tooltipSp.Children.Add(new TextBlock
+                {
+                    Text = !string.IsNullOrWhiteSpace(bubble.OriginalText) ? bubble.OriginalText : "(No raw text)",
+                    FontSize = 12,
+                    Foreground = Brushes.White,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 6)
+                });
+                tooltipSp.Children.Add(new TextBlock
+                {
+                    Text = "TRANSLATION:",
+                    FontSize = 10,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                    Margin = new Thickness(0, 0, 0, 2)
+                });
+                tooltipSp.Children.Add(new TextBlock
+                {
+                    Text = bubble.TranslatedText,
+                    FontSize = 12,
+                    Foreground = Brushes.White,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                border.ToolTip = new ToolTip { Content = tooltipSp, Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#18182D")) };
+
+                // Click to copy or speak
+                border.MouseLeftButtonDown += (s, e) =>
+                {
+                    e.Handled = true;
+                    try
+                    {
+                        Clipboard.SetText(bubble.TranslatedText);
+                        StatusMessageLabel.Text = $"Copied: \"{bubble.TranslatedText}\"";
+                    }
+                    catch { }
+                };
+
+                // Context Menu
+                var cm = new ContextMenu();
+                var copyTrans = new MenuItem { Header = "📋 Copy Translated Text" };
+                copyTrans.Click += (s, e) => { try { Clipboard.SetText(bubble.TranslatedText); } catch { } };
+                cm.Items.Add(copyTrans);
+
+                if (!string.IsNullOrWhiteSpace(bubble.OriginalText))
+                {
+                    var copyOrig = new MenuItem { Header = "📋 Copy Original Text" };
+                    copyOrig.Click += (s, e) => { try { Clipboard.SetText(bubble.OriginalText); } catch { } };
+                    cm.Items.Add(copyOrig);
+                }
+
+                var speakItem = new MenuItem { Header = "🔊 Speak Translation" };
+                speakItem.Click += (s, e) => { SpeechService.SpeakTextAsync(bubble.TranslatedText); };
+                cm.Items.Add(speakItem);
+
+                border.ContextMenu = cm;
+
+                Canvas.SetLeft(border, bx);
+                Canvas.SetTop(border, by);
+                LensOverlayCanvas.Children.Add(border);
+            }
+        }
+
+        private void UpdateSplitClip()
+        {
+            if (_currentItem == null || _currentItem.OriginalBitmap == null) return;
+
+            int w = _currentItem.OriginalBitmap.Width;
+            int h = _currentItem.OriginalBitmap.Height;
+
+            if (_isPeeking)
+            {
+                InpaintedDisplayImage.Visibility = Visibility.Collapsed;
+                LensOverlayCanvas.Visibility = Visibility.Collapsed;
+                SplitSliderRoot.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            if (_isSplitView && _currentItem.InpaintedSource != null)
+            {
+                InpaintedDisplayImage.Visibility = Visibility.Visible;
+                LensOverlayCanvas.Visibility = Visibility.Collapsed;
+                SplitSliderRoot.Visibility = Visibility.Visible;
+
+                double splitX = w * _splitRatio;
+
+                // Clip Inpainted image to the right side of the split line
+                InpaintedDisplayImage.Clip = new RectangleGeometry(new Rect(splitX, 0, Math.Max(0, w - splitX), h));
+
+                // Position split divider line & handle
+                SplitDividerLine.X1 = splitX;
+                SplitDividerLine.X2 = splitX;
+                SplitDividerLine.Y2 = h;
+
+                Canvas.SetLeft(SplitHandle, splitX - 16);
+                Canvas.SetTop(SplitHandle, (h / 2) - 16);
+            }
+            else
+            {
+                InpaintedDisplayImage.Clip = null;
+                InpaintedDisplayImage.Visibility = Visibility.Visible;
+                SplitSliderRoot.Visibility = Visibility.Collapsed;
+                LensOverlayCanvas.Visibility = Visibility.Visible;
+            }
+        }
+
+        // ===================== TRANSLATION ACTIONS =====================
+        private async void OnTranslateCurrentClicked(object sender, RoutedEventArgs e)
+        {
+            if (_currentItem == null) return;
+            await TranslateItemAsync(_currentItem);
+        }
+
+        private async void OnTranslateAllClicked(object sender, RoutedEventArgs e)
+        {
+            var pending = _queue.Where(q => q.Status != "Translating").ToList();
+            if (pending.Count == 0) return;
+
+            BatchProgressBar.Visibility = Visibility.Visible;
+            BatchProgressBar.Maximum = pending.Count;
+            BatchProgressBar.Value = 0;
+
+            TranslateAllBtn.IsEnabled = false;
+            TranslateCurrentBtn.IsEnabled = false;
+
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var item = pending[i];
+                StatusMessageLabel.Text = $"Translating ({i + 1}/{pending.Count}): {item.FileName}...";
+                QueueListBox.SelectedItem = item;
+
+                await TranslateItemAsync(item);
+                BatchProgressBar.Value = i + 1;
+            }
+
+            TranslateAllBtn.IsEnabled = true;
+            TranslateCurrentBtn.IsEnabled = true;
+            BatchProgressBar.Visibility = Visibility.Collapsed;
+            StatusMessageLabel.Text = $"Batch complete! {pending.Count} pages processed.";
+        }
+
+        private (string provider, string model, string apiKey) GetActiveVisionProvider()
+        {
+            var resolved = _aiService.FindBestVisionProvider("", "", "");
+            if (resolved != null)
+            {
+                return (resolved.Value.providerName, resolved.Value.model, resolved.Value.apiKey);
+            }
+
+            string pname = _configService.Config.Providers.Keys.FirstOrDefault() ?? "Gemini";
+            string model = "";
+            string apiKey = "";
+            if (_configService.Config.Providers.TryGetValue(pname, out var ps))
+            {
+                model = ps.SelectedModel;
+                apiKey = ps.ApiKey;
+            }
+            return (pname, model, apiKey);
+        }
+
+        private async Task<bool> TranslateItemAsync(ImageLensItem item)
+        {
+            if (item.OriginalBitmap == null) return false;
+
+            item.Status = "Translating";
+            StatusMessageLabel.Text = $"Translating {item.FileName} with AI Vision...";
+
+            _activeCts?.Cancel();
+            _activeCts?.Dispose();
+            _activeCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            string targetLang = TargetLangComboBox.SelectedItem as string ?? "English";
+            var (pname, model, apiKey) = GetActiveVisionProvider();
+
+            try
+            {
+                var bubbles = await _lensService.TranslateImageAsync(
+                    item.OriginalBitmap,
+                    targetLang,
+                    _isMangaMode,
+                    pname,
+                    model,
+                    apiKey,
+                    _activeCts.Token);
+
+                item.Bubbles = bubbles;
+
+                // Inpaint and generate clean composite bitmap
+                var inpaintedBmp = _lensService.GenerateInpaintedBitmap(item.OriginalBitmap, bubbles, _isMangaMode);
+                item.InpaintedBitmap = inpaintedBmp;
+                item.InpaintedSource = ImageLensService.BitmapToBitmapSource(inpaintedBmp);
+
+                item.Status = "Done";
+                StatusMessageLabel.Text = $"Done: {item.FileName} ({bubbles.Count} text regions translated).";
+
+                if (ReferenceEquals(item, _currentItem))
+                {
+                    RenderCurrentItemView();
+                }
+
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                item.Status = "Error";
+                StatusMessageLabel.Text = $"Translation cancelled or timed out.";
+                return false;
+            }
+            catch (Exception ex)
+            {
+                item.Status = "Error";
+                StatusMessageLabel.Text = $"Error: {ex.Message}";
+                System.Diagnostics.Debug.WriteLine($"ImageLens Translate error: {ex}");
+                return false;
+            }
+        }
+
+        // ===================== COMPARISON & VIEWS =====================
+        private void OnPeekOriginalClicked(object sender, RoutedEventArgs e)
+        {
+            _isPeeking = !_isPeeking;
+            PeekOriginalBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_isPeeking ? "#FFD166" : "#252540"));
+            PeekOriginalBtn.Foreground = _isPeeking ? Brushes.Black : Brushes.White;
+            RenderCurrentItemView();
+        }
+
+        private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Space && !_isPeeking && !Keyboard.FocusedElement.GetType().Name.Contains("TextBox"))
+            {
+                _isPeeking = true;
+                UpdateSplitClip();
+                e.Handled = true;
+            }
+        }
+
+        private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Space && _isPeeking)
+            {
+                _isPeeking = false;
+                UpdateSplitClip();
+                e.Handled = true;
+            }
+        }
+
+        private void OnSplitSliderToggleClicked(object sender, RoutedEventArgs e)
+        {
+            _isSplitView = !_isSplitView;
+            SplitSliderToggleBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_isSplitView ? "#00F0FF" : "#252540"));
+            SplitSliderToggleBtn.Foreground = _isSplitView ? Brushes.Black : Brushes.White;
+            UpdateSplitClip();
+        }
+
+        private void OnSideBySideToggleClicked(object sender, RoutedEventArgs e)
+        {
+            _isSideBySide = !_isSideBySide;
+            SideBySideBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_isSideBySide ? "#6C63FF" : "#252540"));
+            SideBySideBtn.Foreground = _isSideBySide ? Brushes.White : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+            UpdateQueueUi();
+            RenderCurrentItemView();
+        }
+
+        // ===================== SPLIT DRAGGER =====================
+        private void OnSplitHandleMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            _isDraggingSplitHandle = true;
+            SplitHandle.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void OnSplitHandleMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_isDraggingSplitHandle && _currentItem?.OriginalBitmap != null)
+            {
+                var pt = e.GetPosition(OriginalDisplayImage);
+                _splitRatio = Math.Clamp(pt.X / _currentItem.OriginalBitmap.Width, 0.05, 0.95);
+                UpdateSplitClip();
+            }
+        }
+
+        private void OnSplitHandleMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_isDraggingSplitHandle)
+            {
+                _isDraggingSplitHandle = false;
+                SplitHandle.ReleaseMouseCapture();
+                e.Handled = true;
+            }
+        }
+
+        // ===================== ZOOM & PAN =====================
+        private void OnZoomInClicked(object sender, RoutedEventArgs e) => ApplyZoom(_currentZoom * 1.25);
+        private void OnZoomOutClicked(object sender, RoutedEventArgs e) => ApplyZoom(_currentZoom / 1.25);
+        private void OnZoom100Clicked(object sender, RoutedEventArgs e) => ApplyZoom(1.0);
+
+        private void OnZoomFitClicked(object sender, RoutedEventArgs e)
+        {
+            if (_currentItem?.OriginalBitmap == null) return;
+            double availW = CanvasScrollViewer.ActualWidth - 30;
+            double availH = CanvasScrollViewer.ActualHeight - 30;
+            if (availW <= 0 || availH <= 0) return;
+
+            double ratioW = availW / _currentItem.OriginalBitmap.Width;
+            double ratioH = availH / _currentItem.OriginalBitmap.Height;
+            ApplyZoom(Math.Min(ratioW, ratioH));
+        }
+
+        private void OnCanvasMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 || true)
+            {
+                double factor = e.Delta > 0 ? 1.15 : (1.0 / 1.15);
+                ApplyZoom(_currentZoom * factor);
+                e.Handled = true;
+            }
+        }
+
+        private void ApplyZoom(double newZoom)
+        {
+            _currentZoom = Math.Clamp(newZoom, 0.1, 5.0);
+            ZoomTransform.ScaleX = _currentZoom;
+            ZoomTransform.ScaleY = _currentZoom;
+            ZoomPercentLabel.Text = $"{Math.Round(_currentZoom * 100)}%";
+        }
+
+        private void OnCanvasMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.MiddleButton == MouseButtonState.Pressed || (e.LeftButton == MouseButtonState.Pressed && Keyboard.IsKeyDown(Key.Space)))
+            {
+                _isPanning = true;
+                _lastPanMousePos = e.GetPosition(CanvasScrollViewer);
+                CanvasScrollViewer.Cursor = Cursors.SizeAll;
+                CanvasScrollViewer.CaptureMouse();
+                e.Handled = true;
+            }
+        }
+
+        private void OnCanvasMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_isPanning)
+            {
+                var cur = e.GetPosition(CanvasScrollViewer);
+                double deltaX = cur.X - _lastPanMousePos.X;
+                double deltaY = cur.Y - _lastPanMousePos.Y;
+                _lastPanMousePos = cur;
+
+                CanvasScrollViewer.ScrollToHorizontalOffset(CanvasScrollViewer.HorizontalOffset - deltaX);
+                CanvasScrollViewer.ScrollToVerticalOffset(CanvasScrollViewer.VerticalOffset - deltaY);
+                e.Handled = true;
+            }
+        }
+
+        private void OnCanvasMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_isPanning)
+            {
+                _isPanning = false;
+                CanvasScrollViewer.ReleaseMouseCapture();
+                CanvasScrollViewer.Cursor = Cursors.Arrow;
+                e.Handled = true;
+            }
+        }
+
+        // ===================== SAVE & EXPORT =====================
+        private void OnSaveCurrentClicked(object sender, RoutedEventArgs e)
+        {
+            if (_currentItem == null) return;
+            SaveItemToFile(_currentItem);
+        }
+
+        private void OnSaveAllClicked(object sender, RoutedEventArgs e)
+        {
+            var doneItems = _queue.Where(q => q.InpaintedBitmap != null).ToList();
+            if (doneItems.Count == 0)
+            {
+                StatusMessageLabel.Text = "No translated pages to save. Translate pages first!";
+                return;
+            }
+
+            string outDir = GetOutputDir();
+            foreach (var item in doneItems)
+            {
+                SaveItemToFile(item, outDir);
+            }
+            StatusMessageLabel.Text = $"Saved {doneItems.Count} translated pages to {outDir}";
+        }
+
+        private void SaveItemToFile(ImageLensItem item, string? customDir = null)
+        {
+            var bmp = item.InpaintedBitmap ?? item.OriginalBitmap;
+            if (bmp == null) return;
+
+            string outDir = customDir ?? GetOutputDir();
+            string baseName = System.IO.Path.GetFileNameWithoutExtension(item.FileName);
+            string outPath = System.IO.Path.Combine(outDir, $"{baseName}_translated.png");
+
+            try
+            {
+                bmp.Save(outPath, ImageFormat.Png);
+                StatusMessageLabel.Text = $"Saved translated image: {System.IO.Path.GetFileName(outPath)}";
+            }
+            catch (Exception ex)
+            {
+                StatusMessageLabel.Text = $"Failed to save image: {ex.Message}";
+            }
+        }
+
+        private string GetOutputDir()
+        {
+            string appDir = AppDomain.CurrentDomain.BaseDirectory;
+            string outDir = System.IO.Path.Combine(appDir, "image_translate_output");
+            Directory.CreateDirectory(outDir);
+            return outDir;
+        }
+
+        private void OnOpenOutputFolderClicked(object sender, RoutedEventArgs e)
+        {
+            string outDir = GetOutputDir();
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", outDir) { UseShellExecute = true });
+            }
+            catch { }
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            base.OnClosed(e);
+            _activeCts?.Cancel();
+            _activeCts?.Dispose();
+            foreach (var item in _queue)
+            {
+                item.Dispose();
+            }
+        }
+    }
+}
