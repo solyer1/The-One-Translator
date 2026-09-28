@@ -39,6 +39,7 @@ namespace TheOneTranslator.Services
         public event Action<string>? ErrorOccurred;
         public event Action? Stopped;
         public bool IsLensMode { get; set; } = true;
+        public double LastCapturedLuminance { get; private set; } = 255.0;
 
         public AutoTranslateService(AiService aiService, OcrService ocrService, ConfigService configService)
         {
@@ -138,6 +139,26 @@ namespace TheOneTranslator.Services
                             MonitoredRegion.Height);
 
                         var activeBmp = settledBmp ?? capturedBmp;
+
+                        // Measure background luminance for Auto Smart Inpaint (light manga page vs dark game HUD)
+                        try
+                        {
+                            long lumSum = 0;
+                            int sampleCount = 0;
+                            int stepX = Math.Max(1, activeBmp.Width / 12);
+                            int stepY = Math.Max(1, activeBmp.Height / 12);
+                            for (int lx = 0; lx < activeBmp.Width; lx += stepX)
+                            {
+                                for (int ly = 0; ly < activeBmp.Height; ly += stepY)
+                                {
+                                    var c = activeBmp.GetPixel(lx, ly);
+                                    lumSum += (long)(c.R * 299 + c.G * 587 + c.B * 114);
+                                    sampleCount++;
+                                }
+                            }
+                            LastCapturedLuminance = sampleCount > 0 ? (lumSum / (sampleCount * 1000.0)) : 255.0;
+                        }
+                        catch { }
 
                         // 3. Segment recognition with exact bounding boxes for Google Lens in-place translation
                         var segments = await _ocrService.RecognizeSegmentsAsync(activeBmp);

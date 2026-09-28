@@ -16,6 +16,10 @@ namespace TheOneTranslator.Models
         public double Width { get; set; }
         public double Height { get; set; }
 
+        // User manual repositioning offsets
+        public double OffsetX { get; set; } = 0;
+        public double OffsetY { get; set; } = 0;
+
         public OcrTextSegment() { }
 
         public OcrTextSegment(string originalText, double x, double y, double width, double height)
@@ -25,6 +29,21 @@ namespace TheOneTranslator.Models
             Y = y;
             Width = width;
             Height = height;
+        }
+
+        public OcrTextSegment Clone()
+        {
+            return new OcrTextSegment
+            {
+                OriginalText = OriginalText,
+                TranslatedText = TranslatedText,
+                X = X,
+                Y = Y,
+                Width = Width,
+                Height = Height,
+                OffsetX = OffsetX,
+                OffsetY = OffsetY
+            };
         }
     }
 }

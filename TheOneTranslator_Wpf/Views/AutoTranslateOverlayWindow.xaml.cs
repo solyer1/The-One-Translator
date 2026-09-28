@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -29,9 +30,17 @@ namespace TheOneTranslator.Views
         private double _lensFontSizeOffset = 0;
         private List<OcrTextSegment>? _lastSegments;
         private string _lastDirectTranslation = "";
-        private int _maskMode = 0; // 0 = solid dark, 1 = translucent scrim, 2 = clear text-only
+        private int _maskMode = 0; // 0 = 💬 Comic Bubble, 1 = 🕶️ Dark Subtitle, 2 = 🌤️ Dark Scrim, 3 = 🏷️ Vintage Paper, 4 = 🚫 Transparent, 5 = 🎨 Auto Smart Inpaint
         private double _toolbarHeight = 27;
         private Rect _lastDipRect;
+
+        // Interactive Speech Bubble Dragging & Undo State
+        private Border? _draggingPill = null;
+        private OcrTextSegment? _draggingSegment = null;
+        private Point _pillDragStartMouse;
+        private Point _pillDragStartPos;
+        private List<OcrTextSegment>? _prePillDragSnapshot = null;
+        private readonly Stack<List<OcrTextSegment>> _undoSegmentsStack = new();
 
         public bool IsGhostMode => _isGhostMode;
         public bool IsLensMode => _isLensMode;
@@ -46,14 +55,19 @@ namespace TheOneTranslator.Views
             _onRequestRetarget = onRequestRetarget;
             _configService = configService;
 
-            if (_configService != null && !string.IsNullOrWhiteSpace(_configService.Config.OverlayButtonSize))
+            if (_configService != null)
             {
-                _buttonSize = _configService.Config.OverlayButtonSize;
+                if (!string.IsNullOrWhiteSpace(_configService.Config.OverlayButtonSize))
+                {
+                    _buttonSize = _configService.Config.OverlayButtonSize;
+                }
+                _maskMode = Math.Clamp(_configService.Config.OverlayMaskMode, 0, 5);
             }
 
             PositionOverRegion(dipRect);
             SetButtonSize(_buttonSize);
             UpdateModeVisuals();
+            UpdateMaskBtnVisuals();
 
             // Hook service events
             _autoTranslateService.StatusChanged += OnStatusChanged;
@@ -190,6 +204,21 @@ namespace TheOneTranslator.Views
         {
             Dispatcher.Invoke(() =>
             {
+                if (_lastSegments != null && _lastSegments.Count > 0 && segments != null)
+                {
+                    // Preserve manual repositioning offsets if matching segments exist
+                    foreach (var seg in segments)
+                    {
+                        var match = _lastSegments.FirstOrDefault(old =>
+                            Math.Abs(old.X - seg.X) < 40 && Math.Abs(old.Y - seg.Y) < 40 &&
+                            (old.OriginalText == seg.OriginalText || old.TranslatedText == seg.TranslatedText));
+                        if (match != null)
+                        {
+                            seg.OffsetX = match.OffsetX;
+                            seg.OffsetY = match.OffsetY;
+                        }
+                    }
+                }
                 _lastSegments = segments;
                 if (!_isTranslationHidden && _isLensMode)
                 {
@@ -229,19 +258,91 @@ namespace TheOneTranslator.Views
                 double scaleX = physW > 0 ? (TextAreaContainer.ActualWidth / physW) : 1.0;
                 double scaleY = physH > 0 ? (TextAreaContainer.ActualHeight / physH) : 1.0;
 
-                Brush pillBg = _maskMode switch
+                bool isLightMode = _maskMode == 0 || _maskMode == 3 ||
+                    (_maskMode == 5 && _autoTranslateService.LastCapturedLuminance > 135);
+
+                Brush pillBg;
+                Brush borderBrush;
+                Thickness borderThick;
+                CornerRadius pillRadius;
+                Brush textFg;
+                System.Windows.Media.Effects.DropShadowEffect? textEffect;
+
+                switch (_maskMode)
                 {
-                    0 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814")), // 96% dark solid
-                    1 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814")), // 72% dark scrim
-                    _ => Brushes.Transparent // 0% transparent (subtitles only)
-                };
+                    case 0: // 💬 Comic Bubble (White manga bubble with black text)
+                        pillBg = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+                        borderBrush = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0));
+                        borderThick = new Thickness(1);
+                        pillRadius = new CornerRadius(4);
+                        textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                        textEffect = null;
+                        break;
+
+                    case 1: // 🕶️ Dark Subtitle (Solid dark with white text)
+                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814"));
+                        borderBrush = Brushes.Transparent;
+                        borderThick = new Thickness(0);
+                        pillRadius = new CornerRadius(3);
+                        textFg = Brushes.White;
+                        textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                        break;
+
+                    case 2: // 🌤️ Dark Scrim (70% Translucent with white text)
+                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814"));
+                        borderBrush = Brushes.Transparent;
+                        borderThick = new Thickness(0);
+                        pillRadius = new CornerRadius(3);
+                        textFg = Brushes.White;
+                        textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                        break;
+
+                    case 3: // 🏷️ Vintage Paper (Tankōbon cream paper with dark text)
+                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF5EFE0"));
+                        borderBrush = new SolidColorBrush(Color.FromArgb(60, 0, 0, 0));
+                        borderThick = new Thickness(1);
+                        pillRadius = new CornerRadius(4);
+                        textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                        textEffect = null;
+                        break;
+
+                    case 4: // 🚫 Transparent (Floating dialogue with high-contrast text outline)
+                        pillBg = Brushes.Transparent;
+                        borderBrush = Brushes.Transparent;
+                        borderThick = new Thickness(0);
+                        pillRadius = new CornerRadius(0);
+                        textFg = Brushes.White;
+                        textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Color = Colors.Black, Opacity = 1.0 };
+                        break;
+
+                    default: // 🎨 Auto Smart Inpaint (Matches screen luminance)
+                        if (isLightMode)
+                        {
+                            pillBg = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+                            borderBrush = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0));
+                            borderThick = new Thickness(1);
+                            pillRadius = new CornerRadius(4);
+                            textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                            textEffect = null;
+                        }
+                        else
+                        {
+                            pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814"));
+                            borderBrush = Brushes.Transparent;
+                            borderThick = new Thickness(0);
+                            pillRadius = new CornerRadius(3);
+                            textFg = Brushes.White;
+                            textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                        }
+                        break;
+                }
 
                 foreach (var seg in _lastSegments)
                 {
                     if (string.IsNullOrWhiteSpace(seg.TranslatedText)) continue;
 
-                    double left = seg.X * scaleX;
-                    double top = seg.Y * scaleY;
+                    double left = (seg.X * scaleX) + seg.OffsetX;
+                    double top = (seg.Y * scaleY) + seg.OffsetY;
                     double width = seg.Width * scaleX;
                     double height = seg.Height * scaleY;
 
@@ -260,82 +361,182 @@ namespace TheOneTranslator.Views
                     var pill = new Border
                     {
                         Background = pillBg,
-                        CornerRadius = new CornerRadius(3),
-                        Padding = new Thickness(4, 1, 4, 1),
+                        BorderBrush = borderBrush,
+                        BorderThickness = borderThick,
+                        CornerRadius = pillRadius,
+                        Padding = new Thickness(5, 2, 5, 2),
                         MinWidth = pillWidth,
                         MaxWidth = Math.Max(pillWidth, TextAreaContainer.ActualWidth - pillLeft),
                         MinHeight = pillHeight,
-                        IsHitTestVisible = false
+                        Cursor = _isGhostMode ? Cursors.Arrow : Cursors.SizeAll,
+                        ToolTip = _isGhostMode ? null : "Drag to move speech bubble (Ctrl+Z to undo)"
                     };
 
                     var tb = new TextBlock
                     {
                         Text = seg.TranslatedText,
-                        Foreground = Brushes.White,
+                        Foreground = textFg,
                         FontWeight = FontWeights.SemiBold,
+                        FontFamily = new System.Windows.Media.FontFamily("Segoe UI, 'Comic Sans MS', sans-serif"),
                         FontSize = calculatedFontSize,
                         TextWrapping = TextWrapping.Wrap,
                         TextAlignment = _isCenterAligned ? TextAlignment.Center : TextAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-
-                    tb.Effect = new System.Windows.Media.Effects.DropShadowEffect
-                    {
-                        BlurRadius = 3,
-                        ShadowDepth = 1,
-                        Color = Colors.Black,
-                        Opacity = 0.95
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Effect = textEffect,
+                        IsHitTestVisible = false
                     };
 
                     pill.Child = tb;
                     Canvas.SetLeft(pill, pillLeft);
                     Canvas.SetTop(pill, pillTop);
 
+                    // Interactive drag to move speech bubbles freely inside the auto translation area
+                    if (!_isGhostMode)
+                    {
+                        pill.MouseLeftButtonDown += (s, e) =>
+                        {
+                            if (_isGhostMode) return;
+                            _prePillDragSnapshot = _lastSegments.Select(x => x.Clone()).ToList();
+                            _draggingPill = pill;
+                            _draggingSegment = seg;
+                            _pillDragStartMouse = e.GetPosition(LensCanvas);
+                            _pillDragStartPos = new Point(Canvas.GetLeft(pill), Canvas.GetTop(pill));
+                            pill.CaptureMouse();
+                            e.Handled = true;
+                        };
+
+                        pill.MouseMove += (s, e) =>
+                        {
+                            if (_draggingPill == pill)
+                            {
+                                var curMouse = e.GetPosition(LensCanvas);
+                                double dx = curMouse.X - _pillDragStartMouse.X;
+                                double dy = curMouse.Y - _pillDragStartMouse.Y;
+
+                                double newL = Math.Max(0, Math.Min(TextAreaContainer.ActualWidth - pill.ActualWidth, _pillDragStartPos.X + dx));
+                                double newT = Math.Max(0, Math.Min(TextAreaContainer.ActualHeight - pill.ActualHeight, _pillDragStartPos.Y + dy));
+                                Canvas.SetLeft(pill, newL);
+                                Canvas.SetTop(pill, newT);
+                                e.Handled = true;
+                            }
+                        };
+
+                        pill.MouseLeftButtonUp += (s, e) =>
+                        {
+                            if (_draggingPill == pill)
+                            {
+                                pill.ReleaseMouseCapture();
+                                _draggingPill = null;
+                                if (_draggingSegment != null)
+                                {
+                                    double curL = Canvas.GetLeft(pill);
+                                    double curT = Canvas.GetTop(pill);
+                                    double origL = (seg.X * scaleX) - padX;
+                                    double origT = (seg.Y * scaleY) - padY;
+                                    _draggingSegment.OffsetX = curL - origL;
+                                    _draggingSegment.OffsetY = curT - origT;
+
+                                    if (_prePillDragSnapshot != null)
+                                    {
+                                        _undoSegmentsStack.Push(_prePillDragSnapshot);
+                                        _prePillDragSnapshot = null;
+                                    }
+                                }
+                                e.Handled = true;
+                            }
+                        };
+                    }
+
                     LensCanvas.Children.Add(pill);
                 }
             }
             else if (!string.IsNullOrWhiteSpace(_lastDirectTranslation))
             {
+                bool isLightMode = _maskMode == 0 || _maskMode == 3 ||
+                    (_maskMode == 5 && _autoTranslateService.LastCapturedLuminance > 135);
+
                 Brush pillBg = _maskMode switch
                 {
-                    0 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814")),
-                    1 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814")),
-                    _ => Brushes.Transparent
+                    0 => new SolidColorBrush(Color.FromRgb(255, 255, 255)),
+                    1 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814")),
+                    2 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814")),
+                    3 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF5EFE0")),
+                    4 => Brushes.Transparent,
+                    _ => isLightMode ? new SolidColorBrush(Color.FromRgb(255, 255, 255)) : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814"))
                 };
+
+                Brush textFg = (_maskMode == 0 || _maskMode == 3 || (_maskMode == 5 && isLightMode))
+                    ? new SolidColorBrush(Color.FromRgb(15, 15, 20))
+                    : Brushes.White;
+
+                var textEffect = (_maskMode == 0 || _maskMode == 3 || (_maskMode == 5 && isLightMode))
+                    ? null
+                    : new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
 
                 double fontSize = Math.Max(10, 15 + _lensFontSizeOffset);
 
                 var pill = new Border
                 {
                     Background = pillBg,
+                    BorderBrush = (_maskMode == 0 || _maskMode == 3) ? new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)) : Brushes.Transparent,
+                    BorderThickness = (_maskMode == 0 || _maskMode == 3) ? new Thickness(1) : new Thickness(0),
                     CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(8, 4, 8, 4),
                     MaxWidth = Math.Max(120, TextAreaContainer.ActualWidth - 20),
-                    IsHitTestVisible = false
+                    Cursor = _isGhostMode ? Cursors.Arrow : Cursors.SizeAll,
+                    ToolTip = _isGhostMode ? null : "Drag to move speech bubble"
                 };
 
                 var tb = new TextBlock
                 {
                     Text = _lastDirectTranslation,
-                    Foreground = Brushes.White,
+                    Foreground = textFg,
                     FontWeight = FontWeights.SemiBold,
+                    FontFamily = new System.Windows.Media.FontFamily("Segoe UI, 'Comic Sans MS', sans-serif"),
                     FontSize = fontSize,
                     TextWrapping = TextWrapping.Wrap,
                     TextAlignment = _isCenterAligned ? TextAlignment.Center : TextAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-
-                tb.Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    BlurRadius = 3,
-                    ShadowDepth = 1,
-                    Color = Colors.Black,
-                    Opacity = 0.95
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Effect = textEffect,
+                    IsHitTestVisible = false
                 };
 
                 pill.Child = tb;
                 Canvas.SetLeft(pill, 10);
                 Canvas.SetTop(pill, Math.Max(0, (TextAreaContainer.ActualHeight - 50) / 2));
+
+                if (!_isGhostMode)
+                {
+                    pill.MouseLeftButtonDown += (s, e) =>
+                    {
+                        _draggingPill = pill;
+                        _pillDragStartMouse = e.GetPosition(LensCanvas);
+                        _pillDragStartPos = new Point(Canvas.GetLeft(pill), Canvas.GetTop(pill));
+                        pill.CaptureMouse();
+                        e.Handled = true;
+                    };
+                    pill.MouseMove += (s, e) =>
+                    {
+                        if (_draggingPill == pill)
+                        {
+                            var curMouse = e.GetPosition(LensCanvas);
+                            double dx = curMouse.X - _pillDragStartMouse.X;
+                            double dy = curMouse.Y - _pillDragStartMouse.Y;
+                            Canvas.SetLeft(pill, Math.Max(0, Math.Min(TextAreaContainer.ActualWidth - pill.ActualWidth, _pillDragStartPos.X + dx)));
+                            Canvas.SetTop(pill, Math.Max(0, Math.Min(TextAreaContainer.ActualHeight - pill.ActualHeight, _pillDragStartPos.Y + dy)));
+                            e.Handled = true;
+                        }
+                    };
+                    pill.MouseLeftButtonUp += (s, e) =>
+                    {
+                        if (_draggingPill == pill)
+                        {
+                            pill.ReleaseMouseCapture();
+                            _draggingPill = null;
+                            e.Handled = true;
+                        }
+                    };
+                }
 
                 LensCanvas.Children.Add(pill);
             }
@@ -519,30 +720,89 @@ namespace TheOneTranslator.Views
             }
         }
 
+        private void UpdateMaskBtnVisuals()
+        {
+            (string icon, string tooltip) = _maskMode switch
+            {
+                0 => ("💬", "Current: Comic Bubble (Clean white speech bubble with dark ink text)"),
+                1 => ("🕶️", "Current: Dark Subtitle (Solid dark mask with crisp white text)"),
+                2 => ("🌤️", "Current: Dark Scrim (Translucent 80% dark background)"),
+                3 => ("🏷️", "Current: Vintage Paper (Warm parchment bubble with dark ink text)"),
+                4 => ("🚫", "Current: Transparent (Floating dialogue with high-contrast text outline)"),
+                5 => ("🎨", "Current: Auto Smart Inpaint (Detects background luminance automatically)"),
+                _ => ("💬", "Current: Comic Bubble")
+            };
+            MaskBtn.Content = icon;
+            MaskBtn.ToolTip = tooltip;
+        }
+
         private void ApplyBoxMask()
         {
+            UpdateMaskBtnVisuals();
+
+            bool isLightMode = _maskMode == 0 || _maskMode == 3 ||
+                (_maskMode == 5 && _autoTranslateService.LastCapturedLuminance > 135);
+
             switch (_maskMode)
             {
-                case 0:
+                case 0: // Comic Bubble (Clean white speech bubble with dark ink text)
+                    TextMaskBorder.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
+                    TextMaskBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(160, 0, 0, 0));
+                    TranslatedTextBlock.Foreground = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                    TranslatedTextBlock.Effect = null;
+                    break;
+
+                case 1: // Dark Subtitle (Solid dark mask with crisp white text)
                     TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0A0A16"));
                     TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
                     TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
-                    MaskBtn.Content = "🕶️";
-                    MaskBtn.ToolTip = "Current: 100% Solid Mask (completely hides original text)";
+                    TranslatedTextBlock.Foreground = Brushes.White;
+                    TranslatedTextBlock.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
                     break;
-                case 1:
+
+                case 2: // Dark Scrim (80% Dark Scrim)
                     TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CC0A0A16"));
                     TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1);
                     TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
-                    MaskBtn.Content = "🌤️";
-                    MaskBtn.ToolTip = "Current: 80% Dark Scrim";
+                    TranslatedTextBlock.Foreground = Brushes.White;
+                    TranslatedTextBlock.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
                     break;
-                case 2:
+
+                case 3: // Vintage Paper (Warm parchment bubble with dark ink text)
+                    TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF5EFE0"));
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
+                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D0C8B0"));
+                    TranslatedTextBlock.Foreground = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                    TranslatedTextBlock.Effect = null;
+                    break;
+
+                case 4: // Transparent (Floating dialogue)
                     TextMaskBorder.Background = Brushes.Transparent;
                     TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(0);
                     TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
-                    MaskBtn.Content = "🪟";
-                    MaskBtn.ToolTip = "Current: Transparent (subtitles only)";
+                    TranslatedTextBlock.Foreground = Brushes.White;
+                    TranslatedTextBlock.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Color = Colors.Black, Opacity = 1.0 };
+                    break;
+
+                case 5: // Auto Smart Inpaint
+                default:
+                    if (isLightMode)
+                    {
+                        TextMaskBorder.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+                        TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
+                        TextMaskBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(160, 0, 0, 0));
+                        TranslatedTextBlock.Foreground = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                        TranslatedTextBlock.Effect = null;
+                    }
+                    else
+                    {
+                        TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0A0A16"));
+                        TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
+                        TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                        TranslatedTextBlock.Foreground = Brushes.White;
+                        TranslatedTextBlock.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                    }
                     break;
             }
         }
@@ -637,17 +897,15 @@ namespace TheOneTranslator.Views
 
         private void OnToggleMaskClicked(object sender, RoutedEventArgs e)
         {
-            _maskMode = (_maskMode + 1) % 3;
+            _maskMode = (_maskMode + 1) % 6;
+            if (_configService != null)
+            {
+                _configService.Config.OverlayMaskMode = _maskMode;
+                _configService.SaveConfig();
+            }
+            UpdateMaskBtnVisuals();
             if (_isLensMode)
             {
-                string label = _maskMode switch { 0 => "🕶️", 1 => "🌤️", _ => "🪟" };
-                MaskBtn.Content = label;
-                MaskBtn.ToolTip = _maskMode switch
-                {
-                    0 => "Pill Mask: 96% Solid Dark",
-                    1 => "Pill Mask: 70% Dark Scrim",
-                    _ => "Pill Mask: Transparent (Shadow only)"
-                };
                 RenderLensSegments();
             }
             else
@@ -854,6 +1112,20 @@ namespace TheOneTranslator.Views
             base.OnPreviewKeyDown(e);
             if (_isGhostMode) return;
 
+            bool isCtrl = Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
+
+            // Undo bubble position changes with Ctrl+Z
+            if (isCtrl && e.Key == Key.Z)
+            {
+                if (_undoSegmentsStack.Count > 0)
+                {
+                    _lastSegments = _undoSegmentsStack.Pop();
+                    RenderLensSegments();
+                    e.Handled = true;
+                    return;
+                }
+            }
+
             if (e.Key == Key.O || e.Key == Key.H)
             {
                 OnTogglePeekOriginalClicked(this, new RoutedEventArgs());
@@ -862,7 +1134,6 @@ namespace TheOneTranslator.Views
             }
 
             bool isShift = Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift);
-            bool isCtrl = Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
             double step = isShift ? 5 : 1;
 
             if (isCtrl)

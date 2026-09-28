@@ -234,6 +234,9 @@ namespace TheOneTranslator.Models
         [JsonPropertyName("overlay_button_size")]
         public string OverlayButtonSize { get; set; } = "Normal";
 
+        [JsonPropertyName("overlay_mask_mode")]
+        public int OverlayMaskMode { get; set; } = 0;
+
         [JsonPropertyName("context_config")]
         public ContextConfig ContextConfig { get; set; } = new();
     }
