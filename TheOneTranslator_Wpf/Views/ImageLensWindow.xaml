@@ -465,6 +465,7 @@
                                                 <Button Content="⚫ Black" Click="OnSetBubbleBgBlack" Style="{StaticResource MiniColorBtn}" Background="#0A0A14" Foreground="#FFFFFF" ToolTip="Pitch Black (#0A0A14)"/>
                                                 <Button Content="🔘 Slate" Click="OnSetBubbleBgSlate" Style="{StaticResource MiniColorBtn}" Background="#223348" Foreground="#FFFFFF" ToolTip="Dark Slate Blue (#223348)"/>
                                                 <Button Content="🏷️ Paper" Click="OnSetBubbleBgPaper" Style="{StaticResource MiniColorBtn}" Background="#F5EFE0" Foreground="#000000" ToolTip="Vintage Paper (#F5EFE0)"/>
+                                                <Button Content="🚫 Transp" Click="OnSetBubbleBgTransparent" Style="{StaticResource MiniColorBtn}" Background="#252540" Foreground="#00F0FF" ToolTip="Transparent Background (Float text directly over artwork)"/>
                                                 <Button Content="💧 Eyedropper" Click="OnPickEyedropperBg" Style="{StaticResource MiniColorBtn}" Background="#252540" Foreground="#00F0FF" ToolTip="Click on image to sample background color"/>
                                             </WrapPanel>
 

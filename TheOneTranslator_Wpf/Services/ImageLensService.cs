@@ -168,6 +168,7 @@ namespace TheOneTranslator.Services
                             OriginalText = seg.OriginalText,
                             TranslatedText = !string.IsNullOrWhiteSpace(seg.TranslatedText) ? seg.TranslatedText : seg.OriginalText,
                             NormalizedBounds = normRect,
+                            OriginalNormalizedBounds = normRect,
                             BubbleType = isMangaMode ? "speech" : "text"
                         });
                     }
@@ -270,6 +271,7 @@ namespace TheOneTranslator.Services
                             OriginalText = original,
                             TranslatedText = translated,
                             NormalizedBounds = new Rect(x, y, w, h),
+                            OriginalNormalizedBounds = new Rect(x, y, w, h),
                             BubbleType = type
                         });
                     }
@@ -453,25 +455,55 @@ namespace TheOneTranslator.Services
                     w = Math.Min(original.Width - x, Math.Max(15, w));
                     h = Math.Min(original.Height - y, Math.Max(12, h));
 
-                    // 1. Paint the background to completely erase original text and seamlessly blend into the image
-                    // (100% opaque fill, no translucency that lets old text shine through, no artificial borders!)
-                    var gdiBg = System.Drawing.Color.FromArgb(255, bubble.BackgroundColor.R, bubble.BackgroundColor.G, bubble.BackgroundColor.B);
+                    // 1. Paint the background to erase original text and seamlessly blend into the image
+                    // If BackgroundColor is Transparent (A == 0), skip background fill to leave raw artwork underneath!
+                    bool isTransparentBg = bubble.BackgroundColor.A == 0;
                     var gdiFg = System.Drawing.Color.FromArgb(255, bubble.TextColor.R, bubble.TextColor.G, bubble.TextColor.B);
 
-                    int pad = 3;
-                    int px = Math.Max(0, x - pad);
-                    int py = Math.Max(0, y - pad);
-                    int pw = Math.Min(original.Width - px, w + (pad * 2));
-                    int ph = Math.Min(original.Height - py, h + (pad * 2));
-
-                    int radius = Math.Min(8, Math.Min(pw, ph) / 4);
-                    using (var path = CreateRoundedRectanglePath(new Rectangle(px, py, pw, ph), radius))
-                    using (var bgBrush = new SolidBrush(gdiBg))
+                    if (!isTransparentBg)
                     {
-                        g.FillPath(bgBrush, path);
+                        var gdiBg = System.Drawing.Color.FromArgb(255, bubble.BackgroundColor.R, bubble.BackgroundColor.G, bubble.BackgroundColor.B);
+
+                        // If bubble was moved away from its original detected position, also erase original text location
+                        if (bubble.OriginalNormalizedBounds.HasValue &&
+                            (Math.Abs(bubble.OriginalNormalizedBounds.Value.X - bubble.NormalizedBounds.X) > 0.005 ||
+                             Math.Abs(bubble.OriginalNormalizedBounds.Value.Y - bubble.NormalizedBounds.Y) > 0.005))
+                        {
+                            var origBounds = bubble.OriginalNormalizedBounds.Value;
+                            int ox = (int)Math.Clamp(origBounds.X * original.Width, 0, original.Width - 1);
+                            int oy = (int)Math.Clamp(origBounds.Y * original.Height, 0, original.Height - 1);
+                            int ow = (int)Math.Clamp(origBounds.Width * original.Width, 15, original.Width - ox);
+                            int oh = (int)Math.Clamp(origBounds.Height * original.Height, 12, original.Height - oy);
+
+                            int opad = 3;
+                            int opx = Math.Max(0, ox - opad);
+                            int opy = Math.Max(0, oy - opad);
+                            int opw = Math.Min(original.Width - opx, ow + (opad * 2));
+                            int oph = Math.Min(original.Height - opy, oh + (opad * 2));
+                            int oradius = Math.Min(8, Math.Min(opw, oph) / 4);
+
+                            using (var opath = CreateRoundedRectanglePath(new Rectangle(opx, opy, opw, oph), oradius))
+                            using (var obgBrush = new SolidBrush(gdiBg))
+                            {
+                                g.FillPath(obgBrush, opath);
+                            }
+                        }
+
+                        int pad = 3;
+                        int px = Math.Max(0, x - pad);
+                        int py = Math.Max(0, y - pad);
+                        int pw = Math.Min(original.Width - px, w + (pad * 2));
+                        int ph = Math.Min(original.Height - py, h + (pad * 2));
+
+                        int radius = Math.Min(8, Math.Min(pw, ph) / 4);
+                        using (var path = CreateRoundedRectanglePath(new Rectangle(px, py, pw, ph), radius))
+                        using (var bgBrush = new SolidBrush(gdiBg))
+                        {
+                            g.FillPath(bgBrush, path);
+                        }
                     }
 
-                    // 2. Replace the translated text ON THE EXACT COORDINATES where the original text was
+                    // 2. Replace the translated text ON THE EXACT COORDINATES where the dialogue is
                     using (var shadowBrush = new SolidBrush(System.Drawing.Color.FromArgb(180, 0, 0, 0)))
                     using (var textBrush = new SolidBrush(gdiFg))
                     {
@@ -488,13 +520,38 @@ namespace TheOneTranslator.Services
                                 Trimming = StringTrimming.Word
                             };
 
-                            // If text is white/light on dark background, add subtle drop shadow for crisp readability
-                            if (gdiFg.R > 200 && gdiFg.G > 200 && gdiFg.B > 200)
+                            if (isTransparentBg)
                             {
-                                var shadowRect = new RectangleF(textRect.X + 1.2f, textRect.Y + 1.2f, textRect.Width, textRect.Height);
-                                g.DrawString(bubble.TranslatedText, font, shadowBrush, shadowRect, stringFormat);
+                                // Floating dialogue without background box: draw high-contrast outline for legibility over artwork
+                                var outlineColor = (gdiFg.R + gdiFg.G + gdiFg.B) / 3 > 128
+                                    ? System.Drawing.Color.FromArgb(240, 10, 10, 20)
+                                    : System.Drawing.Color.FromArgb(240, 255, 255, 255);
+
+                                using var outlineBrush = new SolidBrush(outlineColor);
+                                float strokeW = Math.Max(1.5f, font.Size * 0.10f);
+                                for (float dx = -strokeW; dx <= strokeW; dx += strokeW)
+                                {
+                                    for (float dy = -strokeW; dy <= strokeW; dy += strokeW)
+                                    {
+                                        if (dx != 0 || dy != 0)
+                                        {
+                                            var oRect = new RectangleF(textRect.X + dx, textRect.Y + dy, textRect.Width, textRect.Height);
+                                            g.DrawString(bubble.TranslatedText, font, outlineBrush, oRect, stringFormat);
+                                        }
+                                    }
+                                }
+                                g.DrawString(bubble.TranslatedText, font, textBrush, textRect, stringFormat);
                             }
-                            g.DrawString(bubble.TranslatedText, font, textBrush, textRect, stringFormat);
+                            else
+                            {
+                                // If text is white/light on dark background, add subtle drop shadow for crisp readability
+                                if (gdiFg.R > 200 && gdiFg.G > 200 && gdiFg.B > 200)
+                                {
+                                    var shadowRect = new RectangleF(textRect.X + 1.2f, textRect.Y + 1.2f, textRect.Width, textRect.Height);
+                                    g.DrawString(bubble.TranslatedText, font, shadowBrush, shadowRect, stringFormat);
+                                }
+                                g.DrawString(bubble.TranslatedText, font, textBrush, textRect, stringFormat);
+                            }
                         }
                     }
                 }

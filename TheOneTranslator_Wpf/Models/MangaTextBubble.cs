@@ -24,6 +24,11 @@ namespace TheOneTranslator.Models
 
         public double Confidence { get; set; } = 1.0;
 
+        /// <summary>
+        /// The original detected bounding box before any user moves or resizing.
+        /// </summary>
+        public Rect? OriginalNormalizedBounds { get; set; } = null;
+
         public Rect GetPixelBounds(double imageWidth, double imageHeight)
         {
             return new Rect(
@@ -32,6 +37,24 @@ namespace TheOneTranslator.Models
                 NormalizedBounds.Width * imageWidth,
                 NormalizedBounds.Height * imageHeight
             );
+        }
+
+        public MangaTextBubble Clone()
+        {
+            return new MangaTextBubble
+            {
+                OriginalText = OriginalText,
+                TranslatedText = TranslatedText,
+                NormalizedBounds = NormalizedBounds,
+                OriginalNormalizedBounds = OriginalNormalizedBounds,
+                BubbleType = BubbleType,
+                IsVertical = IsVertical,
+                BackgroundColor = BackgroundColor,
+                TextColor = TextColor,
+                HasCustomColors = HasCustomColors,
+                CustomFontSizeOffset = CustomFontSizeOffset,
+                Confidence = Confidence
+            };
         }
     }
 }
