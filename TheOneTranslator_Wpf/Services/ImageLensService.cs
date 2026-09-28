@@ -86,18 +86,20 @@ namespace TheOneTranslator.Services
                     $"You are an expert manga, manhwa, and comic translator.\n" +
                     $"1. Identify all speech bubbles, narration boxes, thought clouds, and dialogue text in this comic page.\n" +
                     $"2. Read panels in traditional manga order: Top-to-Bottom, Right-to-Left (tategaki vertical text).\n" +
-                    $"3. Translate each speech bubble or text region into {targetLang}. Preserve emotional tone and character personality.\n" +
-                    $"4. In \"original\", preserve original line breaks with \\n exactly as the text is printed on the page so typography and font sizing can be accurately aligned.\n" +
-                    $"5. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences, notes, or explanations:\n" +
+                    $"3. Translate each speech bubble or text region into {targetLang}. Preserve emotional tone, character personality, and comic voice.\n" +
+                    $"4. In \"original\", preserve original line breaks with \\n exactly as printed on the page.\n" +
+                    $"5. In \"translated\", format line breaks with \\n so the dialogue forms a natural diamond/oval shape that fits comfortably inside a speech bubble (like professional manga scanlations).\n" +
+                    $"6. Set \"type\" to: \"speech\" (dialogue balloons), \"narration\" (square caption boxes), \"thought\" (cloud bubbles), or \"sfx\" (sound effects).\n" +
+                    $"7. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences, notes, or explanations:\n" +
                     $"[\n" +
                     $"  {{\n" +
                     $"    \"original\": \"raw text\",\n" +
-                    $"    \"translated\": \"translated text\",\n" +
+                    $"    \"translated\": \"line1\\nline2\",\n" +
                     $"    \"box\": [ymin, xmin, ymax, xmax],\n" +
-                    $"    \"type\": \"speech\" // or \"narration\", \"sfx\"\n" +
+                    $"    \"type\": \"speech\"\n" +
                     $"  }}\n" +
                     $"]\n" +
-                    $"Note: [ymin, xmin, ymax, xmax] are normalized coordinates from 0.0 to 1.0.";
+                    $"Note: [ymin, xmin, ymax, xmax] are normalized coordinates from 0.0 to 1.0 bounding the speech bubble.";
             }
             else
             {
@@ -174,7 +176,7 @@ namespace TheOneTranslator.Services
             // Detect and sample background/text colors for each bubble
             foreach (var bubble in bubbles)
             {
-                SampleBubbleColors(image, bubble);
+                SampleBubbleColors(image, bubble, isMangaMode);
             }
 
             return bubbles;
@@ -280,7 +282,7 @@ namespace TheOneTranslator.Services
             return bubbles;
         }
 
-        private static void SampleBubbleColors(Bitmap image, MangaTextBubble bubble)
+        private static void SampleBubbleColors(Bitmap image, MangaTextBubble bubble, bool isMangaMode)
         {
             try
             {
@@ -294,47 +296,99 @@ namespace TheOneTranslator.Services
                 w = Math.Clamp(w, 1, image.Width - x1);
                 h = Math.Clamp(h, 1, image.Height - y1);
 
-                long rSum = 0, gSum = 0, bSum = 0;
-                int count = 0;
-
-                // Sample corners and borders of the region (usually background of speech bubble)
-                int[] sampleXs = { x1 + 2, x1 + w - 3, x1 + (w / 2) };
-                int[] sampleYs = { y1 + 2, y1 + h - 3, y1 + (h / 2) };
-
-                foreach (var sx in sampleXs)
+                if (!isMangaMode)
                 {
-                    foreach (var sy in sampleYs)
+                    // Google Lens mode: default to dark translucent pill with white text
+                    bubble.BackgroundColor = System.Windows.Media.Color.FromArgb(220, 14, 14, 24);
+                    bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                    return;
+                }
+
+                // In Manga/Comic Mode:
+                // We sample pixels inside the inner core ellipse (inner 35% radius).
+                // NEVER sample the bounding box corners, as corners of an oval bubble fall on screentones/characters!
+                double cx = x1 + (w / 2.0);
+                double cy = y1 + (h / 2.0);
+                double rx = Math.Max(2.0, w * 0.35);
+                double ry = Math.Max(2.0, h * 0.35);
+
+                int lightCount = 0;
+                int darkCount = 0;
+                long lightR = 0, lightG = 0, lightB = 0;
+
+                // Sample points on an interior ellipse grid
+                for (double fy = -0.7; fy <= 0.7; fy += 0.25)
+                {
+                    for (double fx = -0.7; fx <= 0.7; fx += 0.25)
                     {
-                        if (sx >= 0 && sx < image.Width && sy >= 0 && sy < image.Height)
+                        if ((fx * fx + fy * fy) <= 0.85)
                         {
-                            var px = image.GetPixel(sx, sy);
-                            rSum += px.R;
-                            gSum += px.G;
-                            bSum += px.B;
-                            count++;
+                            int px = (int)(cx + fx * rx);
+                            int py = (int)(cy + fy * ry);
+                            if (px >= 0 && px < image.Width && py >= 0 && py < image.Height)
+                            {
+                                var color = image.GetPixel(px, py);
+                                int lum = (int)((color.R * 299 + color.G * 587 + color.B * 114) / 1000);
+
+                                if (lum >= 150)
+                                {
+                                    lightCount++;
+                                    lightR += color.R;
+                                    lightG += color.G;
+                                    lightB += color.B;
+                                }
+                                else if (lum <= 100)
+                                {
+                                    darkCount++;
+                                }
+                            }
                         }
                     }
                 }
 
-                if (count > 0)
+                // If at least some light background was sampled (or more light than dark)
+                if (lightCount > 0 && (lightCount >= darkCount * 0.3 || lightCount >= 4))
                 {
-                    byte avgR = (byte)(rSum / count);
-                    byte avgG = (byte)(gSum / count);
-                    byte avgB = (byte)(bSum / count);
+                    byte avgR = (byte)(lightR / lightCount);
+                    byte avgG = (byte)(lightG / lightCount);
+                    byte avgB = (byte)(lightB / lightCount);
 
-                    int luminance = (int)((avgR * 299 + avgG * 587 + avgB * 114) / 1000);
+                    // Check if this is a color comic (non-grayscale)
+                    bool isColorComic = Math.Abs(avgR - avgG) > 20 || Math.Abs(avgG - avgB) > 20;
 
-                    // Use sampled background color for natural page tone
-                    bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
-                    bubble.TextColor = luminance >= 135
-                        ? System.Windows.Media.Color.FromRgb(15, 15, 20)
-                        : System.Windows.Media.Color.FromRgb(255, 255, 255);
+                    if (!isColorComic && avgR >= 190)
+                    {
+                        // Standard manga page: crisp pure white background
+                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                    }
+                    else
+                    {
+                        // Tinted/colored comic bubble
+                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
+                    }
+                    bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                }
+                else if (darkCount > lightCount * 2)
+                {
+                    // Dark / scream / shock bubble
+                    bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(10, 10, 15);
+                    bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                }
+                else
+                {
+                    // Default fallback for manga: clean white speech bubble
+                    bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                    bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
                 }
             }
             catch
             {
-                bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(240, 240, 240);
-                bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                bubble.BackgroundColor = isMangaMode
+                    ? System.Windows.Media.Color.FromRgb(255, 255, 255)
+                    : System.Windows.Media.Color.FromArgb(220, 14, 14, 24);
+                bubble.TextColor = isMangaMode
+                    ? System.Windows.Media.Color.FromRgb(15, 15, 20)
+                    : System.Windows.Media.Color.FromRgb(255, 255, 255);
             }
         }
 
@@ -416,8 +470,7 @@ namespace TheOneTranslator.Services
 
                     if (!isMangaMode)
                     {
-                        // Exact Google Lens Overlay (matching Auto-Translate Area & Image 2)
-                        // Sleek translucent dark pill with crisp white text
+                        // Google Lens Overlay: Sleek translucent dark pill with crisp white text
                         gdiBg = System.Drawing.Color.FromArgb(220, 14, 14, 24);
                         gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
 
@@ -431,46 +484,79 @@ namespace TheOneTranslator.Services
                     else
                     {
                         // Manga speech bubble
-                        gdiBg = System.Drawing.Color.FromArgb(
-                            bubble.BackgroundColor.A,
-                            bubble.BackgroundColor.R,
-                            bubble.BackgroundColor.G,
-                            bubble.BackgroundColor.B);
+                        // Ensure speech bubbles have authentic manga scanlation colors
+                        bool isInverted = (bubble.TextColor.R > 200 && bubble.BackgroundColor.R < 100);
+                        if (isInverted)
+                        {
+                            gdiBg = System.Drawing.Color.FromArgb(255, 10, 10, 15);
+                            gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
+                        }
+                        else
+                        {
+                            // Check for color comic tint
+                            bool isColor = Math.Abs(bubble.BackgroundColor.R - bubble.BackgroundColor.G) > 20 ||
+                                           Math.Abs(bubble.BackgroundColor.G - bubble.BackgroundColor.B) > 20;
 
-                        gdiFg = System.Drawing.Color.FromArgb(
-                            bubble.TextColor.A,
-                            bubble.TextColor.R,
-                            bubble.TextColor.G,
-                            bubble.TextColor.B);
+                            if (isColor && bubble.BackgroundColor.R > 100)
+                            {
+                                gdiBg = System.Drawing.Color.FromArgb(255, bubble.BackgroundColor.R, bubble.BackgroundColor.G, bubble.BackgroundColor.B);
+                            }
+                            else
+                            {
+                                // Pristine white manga bubble interior
+                                gdiBg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
+                            }
+                            gdiFg = System.Drawing.Color.FromArgb(255, 15, 15, 20);
+                        }
 
-                        int radius = Math.Min(16, Math.Min(w, h) / 3);
-                        using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), radius);
                         using var bgBrush = new SolidBrush(gdiBg);
-                        using var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(120, gdiFg), 1.5f);
-                        g.FillPath(bgBrush, path);
-                        g.DrawPath(borderPen, path);
+
+                        // Inpaint cleanly:
+                        // 1. Narration / Box / Caption: Inpaint inside the rectangular border with 3.5% inset
+                        if (string.Equals(bubble.BubbleType, "narration", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(bubble.BubbleType, "box", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(bubble.BubbleType, "caption", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int insetX = Math.Max(2, (int)(w * 0.035));
+                            int insetY = Math.Max(2, (int)(h * 0.035));
+                            g.FillRectangle(bgBrush, x + insetX, y + insetY, Math.Max(4, w - (insetX * 2)), Math.Max(4, h - (insetY * 2)));
+                        }
+                        // 2. Speech Bubble (oval / balloon):
+                        // Inpaint cleanly with an inset ellipse! This erases old dialogue while preserving
+                        // the artist's original bubble contour, tail, and surrounding character art 100% intact!
+                        else
+                        {
+                            int insetX = Math.Max(3, (int)(w * 0.055));
+                            int insetY = Math.Max(3, (int)(h * 0.055));
+                            g.FillEllipse(bgBrush, x + insetX, y + insetY, Math.Max(6, w - (insetX * 2)), Math.Max(6, h - (insetY * 2)));
+                        }
+                        // CRITICAL: NEVER draw artificial borderPen in manga mode!
+                        // The artist's original ink outline is already on the page!
                     }
 
-                    // 2. Render Scaled & Wrapped Translated Text with drop shadow
+                    // 2. Render Scaled & Centered Translated Text
                     using (var shadowBrush = new SolidBrush(System.Drawing.Color.FromArgb(170, 0, 0, 0)))
                     using (var textBrush = new SolidBrush(gdiFg))
                     {
-                        int padX = Math.Max(5, w / 25);
-                        int padY = Math.Max(3, h / 25);
-                        var textRect = new RectangleF(x + padX, y + padY, w - (padX * 2), h - (padY * 2));
-                        var shadowRect = new RectangleF(x + padX + 1.2f, y + padY + 1.2f, w - (padX * 2), h - (padY * 2));
+                        // In an oval speech bubble, top and bottom are narrower than the middle
+                        int padX = isMangaMode ? Math.Max(6, (int)(w * 0.12)) : Math.Max(5, (int)(w * 0.04));
+                        int padY = isMangaMode ? Math.Max(5, (int)(h * 0.10)) : Math.Max(3, (int)(h * 0.04));
+
+                        var textRect = new RectangleF(x + padX, y + padY, Math.Max(6, w - (padX * 2)), Math.Max(6, h - (padY * 2)));
 
                         if (textRect.Width > 8 && textRect.Height > 8)
                         {
                             using var font = FindBestFittingFont(g, bubble.TranslatedText, bubble.OriginalText, textRect, isMangaMode, fontSizeOffset);
-                            var stringFormat = new StringFormat
+                            using var stringFormat = new StringFormat(StringFormat.GenericTypographic)
                             {
                                 Alignment = StringAlignment.Center,
                                 LineAlignment = StringAlignment.Center,
-                                Trimming = StringTrimming.EllipsisWord
+                                Trimming = StringTrimming.Word
                             };
-                            if (!isMangaMode || gdiFg.R > 200)
+
+                            if (!isMangaMode && gdiFg.R > 200)
                             {
+                                var shadowRect = new RectangleF(textRect.X + 1.2f, textRect.Y + 1.2f, textRect.Width, textRect.Height);
                                 g.DrawString(bubble.TranslatedText, font, shadowBrush, shadowRect, stringFormat);
                             }
                             g.DrawString(bubble.TranslatedText, font, textBrush, textRect, stringFormat);
@@ -522,14 +608,25 @@ namespace TheOneTranslator.Services
             double estimatedOrig = EstimateOriginalFontSize(originalText, bounds.Width, bounds.Height);
             float targetSize = (float)Math.Clamp(estimatedOrig + fontSizeOffset, 8.0, 48.0);
 
-            // Anchor closely to original font size (do not blow up even if box has extra space)
-            float startSize = (float)Math.Min(targetSize * 1.05f, targetSize + 1.0f);
-            float minSize = 8.0f;
+            // In comic/manga mode, target filling the bubble legibly (like scanlations)
+            float startSize = isComic
+                ? Math.Max(targetSize, (float)Math.Min(bounds.Height * 0.30f, 32.0f))
+                : (float)Math.Min(targetSize * 1.05f, targetSize + 1.0f);
+
+            startSize = (float)Math.Clamp(startSize + fontSizeOffset, 9.0, 48.0);
+            float minSize = 8.5f;
+
+            using var testFormat = new StringFormat(StringFormat.GenericTypographic)
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.Word
+            };
 
             for (float size = startSize; size >= minSize; size -= 0.5f)
             {
                 var testFont = new Font(family, size, System.Drawing.FontStyle.Bold);
-                var measured = g.MeasureString(translatedText, testFont, (int)bounds.Width);
+                var measured = g.MeasureString(translatedText, testFont, (int)bounds.Width, testFormat);
                 if (measured.Height <= bounds.Height && measured.Width <= bounds.Width + 4)
                 {
                     return testFont;

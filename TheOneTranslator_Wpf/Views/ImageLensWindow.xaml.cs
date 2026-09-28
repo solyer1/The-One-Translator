@@ -518,9 +518,9 @@ namespace TheOneTranslator.Views
                 {
                     pillBg = new SolidColorBrush(bubble.BackgroundColor);
                     pillFg = new SolidColorBrush(bubble.TextColor);
-                    pillBorder = new SolidColorBrush(Color.FromArgb(120, bubble.TextColor.R, bubble.TextColor.G, bubble.TextColor.B));
+                    pillBorder = System.Windows.Media.Brushes.Transparent;
                     cornerRadius = Math.Min(16, Math.Min(bw, bh) / 3);
-                    borderThick = new Thickness(1.5);
+                    borderThick = new Thickness(0);
                 }
 
                 var border = new Border
