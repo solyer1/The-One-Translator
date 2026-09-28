@@ -596,6 +596,76 @@ namespace TheOneTranslator.Services
             return BitmapToBitmapSource(thumb);
         }
 
+        public static Bitmap LoadAnyImageAsBitmap(string filePath)
+        {
+            // Tier 1: Try GDI+
+            try
+            {
+                using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return new Bitmap(stream);
+            }
+            catch
+            {
+                // Continue to Tier 2
+            }
+
+            // Tier 2: Try WPF WIC (Windows Imaging Component - natively supports WebP, HEIC, TIFF)
+            try
+            {
+                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                if (decoder.Frames.Count > 0)
+                {
+                    var frame = decoder.Frames[0];
+                    using var ms = new MemoryStream();
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(frame));
+                    encoder.Save(ms);
+                    ms.Position = 0;
+                    return new Bitmap(ms);
+                }
+            }
+            catch
+            {
+                // Continue to Tier 3
+            }
+
+            // Tier 3: Try WinRT Windows.Graphics.Imaging.BitmapDecoder
+            try
+            {
+                byte[] fileBytes = File.ReadAllBytes(filePath);
+                var ras = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                using (var writer = new Windows.Storage.Streams.DataWriter(ras.GetOutputStreamAt(0)))
+                {
+                    writer.WriteBytes(fileBytes);
+                    writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+                }
+
+                var decoder = Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(ras).AsTask().GetAwaiter().GetResult();
+                var pixelData = decoder.GetPixelDataAsync(
+                    Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+                    Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                    new Windows.Graphics.Imaging.BitmapTransform(),
+                    Windows.Graphics.Imaging.ExifOrientationMode.RespectExifOrientation,
+                    Windows.Graphics.Imaging.ColorManagementMode.ColorManageToSRgb
+                ).AsTask().GetAwaiter().GetResult();
+
+                byte[] pixels = pixelData.DetachPixelData();
+                int width = (int)decoder.PixelWidth;
+                int height = (int)decoder.PixelHeight;
+
+                var bmp = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+                var bmpData = bmp.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                System.Runtime.InteropServices.Marshal.Copy(pixels, 0, bmpData.Scan0, pixels.Length);
+                bmp.UnlockBits(bmpData);
+                return bmp;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"Could not decode image format for {Path.GetFileName(filePath)}: {ex.Message}", ex);
+            }
+        }
+
         // ===================== PROVIDER API CALLS FOR LENS =====================
         private async Task<string> CallGeminiLensAsync(string baseUrl, string model, string apiKey, string prompt, string base64Image, CancellationToken ct)
         {

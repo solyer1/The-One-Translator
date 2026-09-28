@@ -271,7 +271,7 @@ namespace TheOneTranslator.Views
             {
                 Title = "Select Manga Pages or Images to Translate",
                 Multiselect = true,
-                Filter = "Image Files|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.avif;*.tiff|All Files|*.*"
+                Filter = "All Image Files|*.webp;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tiff;*.jfif;*.avif;*.tga|WebP Images (*.webp)|*.webp|PNG Images (*.png)|*.png|JPEG Images (*.jpg;*.jpeg)|*.jpg;*.jpeg|All Files (*.*)|*.*"
             };
 
             if (dlg.ShowDialog(this) == true && dlg.FileNames != null)
@@ -289,7 +289,7 @@ namespace TheOneTranslator.Views
 
                 try
                 {
-                    using var bmp = new Bitmap(path);
+                    using var bmp = ImageLensService.LoadAnyImageAsBitmap(path);
                     var item = new ImageLensItem
                     {
                         FilePath = path,
@@ -365,6 +365,28 @@ namespace TheOneTranslator.Views
             _currentItem = null;
             UpdateQueueUi();
             RenderCurrentItemView();
+        }
+
+        // ===================== DRAG & DROP =====================
+        private void OnWindowDragOver(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+                e.Effects = DragDropEffects.Copy;
+            else
+                e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void OnWindowDrop(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0)
+                {
+                    AddImageFiles(files);
+                }
+            }
         }
 
         private void UpdateQueueUi()
@@ -452,6 +474,8 @@ namespace TheOneTranslator.Views
             int imgW = _currentItem.OriginalBitmap.Width;
             int imgH = _currentItem.OriginalBitmap.Height;
 
+            bool hasInpaintedImage = _currentItem.InpaintedSource != null;
+
             foreach (var bubble in _currentItem.Bubbles)
             {
                 if (string.IsNullOrWhiteSpace(bubble.TranslatedText)) continue;
@@ -470,11 +494,22 @@ namespace TheOneTranslator.Views
                 double cornerRadius;
                 Thickness borderThick;
 
-                if (!_isMangaMode)
+                if (hasInpaintedImage)
+                {
+                    // Inpainted image already has the background and properly-proportioned text rendered!
+                    // Keep overlay transparent so it does NOT double-render or block the view,
+                    // while retaining full interactivity (hover tooltip, click to copy, right-click context menu)!
+                    pillBg = System.Windows.Media.Brushes.Transparent;
+                    pillFg = System.Windows.Media.Brushes.Transparent;
+                    pillBorder = System.Windows.Media.Brushes.Transparent;
+                    cornerRadius = 4;
+                    borderThick = new Thickness(0);
+                }
+                else if (!_isMangaMode)
                 {
                     // Exact Google Lens Overlay (matching Auto-Translate Area & Image 2)
                     pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC0E0E18"));
-                    pillFg = Brushes.White;
+                    pillFg = System.Windows.Media.Brushes.White;
                     pillBorder = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#35FFFFFF"));
                     cornerRadius = 5;
                     borderThick = new Thickness(1);
@@ -497,51 +532,55 @@ namespace TheOneTranslator.Views
                     BorderBrush = pillBorder,
                     BorderThickness = borderThick,
                     Padding = new Thickness(Math.Max(5, bw * 0.04), Math.Max(3, bh * 0.04), Math.Max(5, bw * 0.04), Math.Max(3, bh * 0.04)),
-                    Effect = new DropShadowEffect
+                    Cursor = Cursors.Hand
+                };
+
+                if (!hasInpaintedImage)
+                {
+                    border.Effect = new DropShadowEffect
                     {
                         BlurRadius = 4,
                         ShadowDepth = 1,
                         Opacity = 0.5,
                         Color = Colors.Black
-                    },
-                    Cursor = Cursors.Hand
-                };
+                    };
 
-                string fontFamily = isThai
-                    ? "Leelawadee UI, Segoe UI, Tahoma, sans-serif"
-                    : (_isMangaMode ? "Comic Sans MS, Segoe UI" : "Leelawadee UI, Segoe UI, Tahoma, sans-serif");
+                    string fontFamily = isThai
+                        ? "Leelawadee UI, Segoe UI, Tahoma, sans-serif"
+                        : (_isMangaMode ? "Comic Sans MS, Segoe UI" : "Leelawadee UI, Segoe UI, Tahoma, sans-serif");
 
-                double targetFontSize = ImageLensService.EstimateOriginalFontSize(bubble.OriginalText, bw, bh) + _fontSizeOffset;
-                double calculatedFontSize = CalculateFittingWpfFontSize(
-                    bubble.TranslatedText,
-                    isThai ? "Leelawadee UI" : (_isMangaMode ? "Comic Sans MS" : "Segoe UI"),
-                    FontWeights.SemiBold,
-                    targetFontSize,
-                    Math.Max(12, bw - (Math.Max(5, bw * 0.04) * 2)),
-                    Math.Max(10, bh - (Math.Max(3, bh * 0.04) * 2)));
+                    double targetFontSize = ImageLensService.EstimateOriginalFontSize(bubble.OriginalText, bw, bh) + _fontSizeOffset;
+                    double calculatedFontSize = CalculateFittingWpfFontSize(
+                        bubble.TranslatedText,
+                        isThai ? "Leelawadee UI" : (_isMangaMode ? "Comic Sans MS" : "Segoe UI"),
+                        FontWeights.SemiBold,
+                        targetFontSize,
+                        Math.Max(12, bw - (Math.Max(5, bw * 0.04) * 2)),
+                        Math.Max(10, bh - (Math.Max(3, bh * 0.04) * 2)));
 
-                var tb = new TextBlock
-                {
-                    Text = bubble.TranslatedText,
-                    Foreground = pillFg,
-                    FontFamily = new System.Windows.Media.FontFamily(fontFamily),
-                    FontWeight = FontWeights.SemiBold,
-                    FontSize = calculatedFontSize,
-                    TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = TextAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
+                    var tb = new TextBlock
+                    {
+                        Text = bubble.TranslatedText,
+                        Foreground = pillFg,
+                        FontFamily = new System.Windows.Media.FontFamily(fontFamily),
+                        FontWeight = FontWeights.SemiBold,
+                        FontSize = calculatedFontSize,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = TextAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    };
 
-                tb.Effect = new DropShadowEffect
-                {
-                    BlurRadius = 3,
-                    ShadowDepth = 1,
-                    Color = Colors.Black,
-                    Opacity = 0.95
-                };
+                    tb.Effect = new DropShadowEffect
+                    {
+                        BlurRadius = 3,
+                        ShadowDepth = 1,
+                        Color = Colors.Black,
+                        Opacity = 0.95
+                    };
 
-                border.Child = tb;
+                    border.Child = tb;
+                }
 
                 // Tooltip showing original and translated
                 var tooltipSp = new StackPanel { MaxWidth = 320 };
@@ -826,10 +865,14 @@ namespace TheOneTranslator.Views
         private void OnSideBySideToggleClicked(object sender, RoutedEventArgs e)
         {
             _isSideBySide = !_isSideBySide;
-            SideBySideBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_isSideBySide ? "#6C63FF" : "#252540"));
-            SideBySideBtn.Foreground = _isSideBySide ? Brushes.White : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+            SideBySideBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_isSideBySide ? "#00F0FF" : "#252540"));
+            SideBySideBtn.Foreground = _isSideBySide ? Brushes.Black : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
             UpdateQueueUi();
             RenderCurrentItemView();
+            if (_isSideBySide)
+            {
+                OnZoomFitClicked(this, new RoutedEventArgs());
+            }
         }
 
         // ===================== SPLIT DRAGGER =====================
@@ -868,23 +911,39 @@ namespace TheOneTranslator.Views
         private void OnZoomFitClicked(object sender, RoutedEventArgs e)
         {
             if (_currentItem?.OriginalBitmap == null) return;
-            double availW = CanvasScrollViewer.ActualWidth - 30;
-            double availH = CanvasScrollViewer.ActualHeight - 30;
-            if (availW <= 0 || availH <= 0) return;
+            if (_isSideBySide && SideOriginalScrollViewer != null)
+            {
+                double availW = SideOriginalScrollViewer.ActualWidth - 40;
+                double availH = SideOriginalScrollViewer.ActualHeight - 60;
+                if (availW <= 0 || availH <= 0) return;
+                double ratioW = availW / _currentItem.OriginalBitmap.Width;
+                double ratioH = availH / _currentItem.OriginalBitmap.Height;
+                ApplyZoom(Math.Min(ratioW, ratioH));
+            }
+            else
+            {
+                double availW = CanvasScrollViewer.ActualWidth - 30;
+                double availH = CanvasScrollViewer.ActualHeight - 30;
+                if (availW <= 0 || availH <= 0) return;
 
-            double ratioW = availW / _currentItem.OriginalBitmap.Width;
-            double ratioH = availH / _currentItem.OriginalBitmap.Height;
-            ApplyZoom(Math.Min(ratioW, ratioH));
+                double ratioW = availW / _currentItem.OriginalBitmap.Width;
+                double ratioH = availH / _currentItem.OriginalBitmap.Height;
+                ApplyZoom(Math.Min(ratioW, ratioH));
+            }
         }
 
         private void OnCanvasMouseWheel(object sender, MouseWheelEventArgs e)
         {
-            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 || true)
-            {
-                double factor = e.Delta > 0 ? 1.15 : (1.0 / 1.15);
-                ApplyZoom(_currentZoom * factor);
-                e.Handled = true;
-            }
+            double factor = e.Delta > 0 ? 1.15 : (1.0 / 1.15);
+            ApplyZoom(_currentZoom * factor);
+            e.Handled = true;
+        }
+
+        private void OnSideMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            double factor = e.Delta > 0 ? 1.15 : (1.0 / 1.15);
+            ApplyZoom(_currentZoom * factor);
+            e.Handled = true;
         }
 
         private void ApplyZoom(double newZoom)
@@ -892,7 +951,86 @@ namespace TheOneTranslator.Views
             _currentZoom = Math.Clamp(newZoom, 0.1, 5.0);
             ZoomTransform.ScaleX = _currentZoom;
             ZoomTransform.ScaleY = _currentZoom;
+            if (SideOriginalZoom != null)
+            {
+                SideOriginalZoom.ScaleX = _currentZoom;
+                SideOriginalZoom.ScaleY = _currentZoom;
+            }
+            if (SideTranslatedZoom != null)
+            {
+                SideTranslatedZoom.ScaleX = _currentZoom;
+                SideTranslatedZoom.ScaleY = _currentZoom;
+            }
             ZoomPercentLabel.Text = $"{Math.Round(_currentZoom * 100)}%";
+        }
+
+        // ===================== SYNCHRONIZED SIDE-BY-SIDE SCROLL =====================
+        private bool _isSyncingScroll = false;
+        private void OnSideOriginalScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (_isSyncingScroll || SideTranslatedScrollViewer == null) return;
+            _isSyncingScroll = true;
+            try
+            {
+                SideTranslatedScrollViewer.ScrollToHorizontalOffset(SideOriginalScrollViewer.HorizontalOffset);
+                SideTranslatedScrollViewer.ScrollToVerticalOffset(SideOriginalScrollViewer.VerticalOffset);
+            }
+            finally { _isSyncingScroll = false; }
+        }
+
+        private void OnSideTranslatedScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (_isSyncingScroll || SideOriginalScrollViewer == null) return;
+            _isSyncingScroll = true;
+            try
+            {
+                SideOriginalScrollViewer.ScrollToHorizontalOffset(SideTranslatedScrollViewer.HorizontalOffset);
+                SideOriginalScrollViewer.ScrollToVerticalOffset(SideTranslatedScrollViewer.VerticalOffset);
+            }
+            finally { _isSyncingScroll = false; }
+        }
+
+        private void OnSideMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.MiddleButton == MouseButtonState.Pressed || (e.LeftButton == MouseButtonState.Pressed && Keyboard.IsKeyDown(Key.Space)))
+            {
+                _isPanning = true;
+                var sv = sender as ScrollViewer ?? SideOriginalScrollViewer;
+                _lastPanMousePos = e.GetPosition(sv);
+                sv.Cursor = Cursors.SizeAll;
+                sv.CaptureMouse();
+                e.Handled = true;
+            }
+        }
+
+        private void OnSideMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_isPanning)
+            {
+                var sv = sender as ScrollViewer ?? SideOriginalScrollViewer;
+                var cur = e.GetPosition(sv);
+                double deltaX = cur.X - _lastPanMousePos.X;
+                double deltaY = cur.Y - _lastPanMousePos.Y;
+                _lastPanMousePos = cur;
+
+                SideOriginalScrollViewer?.ScrollToHorizontalOffset(SideOriginalScrollViewer.HorizontalOffset - deltaX);
+                SideOriginalScrollViewer?.ScrollToVerticalOffset(SideOriginalScrollViewer.VerticalOffset - deltaY);
+                SideTranslatedScrollViewer?.ScrollToHorizontalOffset(SideTranslatedScrollViewer.HorizontalOffset - deltaX);
+                SideTranslatedScrollViewer?.ScrollToVerticalOffset(SideTranslatedScrollViewer.VerticalOffset - deltaY);
+                e.Handled = true;
+            }
+        }
+
+        private void OnSideMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_isPanning)
+            {
+                _isPanning = false;
+                var sv = sender as ScrollViewer ?? SideOriginalScrollViewer;
+                sv.ReleaseMouseCapture();
+                sv.Cursor = Cursors.Arrow;
+                e.Handled = true;
+            }
         }
 
         private void OnCanvasMouseDown(object sender, MouseButtonEventArgs e)
@@ -1012,7 +1150,7 @@ namespace TheOneTranslator.Views
                 weight,
                 FontStretches.Normal);
 
-            double startSize = Math.Clamp(Math.Min(targetSize * 1.05, targetSize + 1.0), 8.5, 40.0);
+            double startSize = Math.Clamp(Math.Min(targetSize * 1.05, targetSize + 1.0), 8.5, 36.0);
 
             for (double size = startSize; size >= 8.0; size -= 0.5)
             {
@@ -1026,7 +1164,6 @@ namespace TheOneTranslator.Views
                     1.0)
                 {
                     MaxTextWidth = Math.Max(10, maxWidth),
-                    MaxTextHeight = Math.Max(10, maxHeight),
                     Trimming = TextTrimming.WordEllipsis
                 };
 

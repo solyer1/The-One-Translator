@@ -6,7 +6,10 @@
         WindowStartupLocation="CenterScreen"
         Background="#0A0A14"
         Foreground="#E8E8F0"
-        FontFamily="Segoe UI">
+        FontFamily="Segoe UI"
+        AllowDrop="True"
+        Drop="OnWindowDrop"
+        DragOver="OnWindowDragOver">
 
     <Window.Resources>
         <Style x:Key="ModernBtn" TargetType="Button">
@@ -285,9 +288,16 @@
 
                     <Border Grid.Column="0" Background="#101020" CornerRadius="8" BorderBrush="#252545" BorderThickness="1" ClipToBounds="True">
                         <Grid>
-                            <TextBlock Text="ORIGINAL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="10,8" VerticalAlignment="Top" HorizontalAlignment="Left"/>
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                                <Image x:Name="SideOriginalImage" Stretch="Uniform" Margin="8,28,8,8"/>
+                            <TextBlock Text="ORIGINAL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="10,8" VerticalAlignment="Top" HorizontalAlignment="Left" Panel.ZIndex="10"/>
+                            <ScrollViewer x:Name="SideOriginalScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                          PanningMode="Both" PreviewMouseWheel="OnSideMouseWheel" ScrollChanged="OnSideOriginalScrollChanged"
+                                          PreviewMouseDown="OnSideMouseDown" PreviewMouseMove="OnSideMouseMove" PreviewMouseUp="OnSideMouseUp">
+                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Grid.LayoutTransform>
+                                        <ScaleTransform x:Name="SideOriginalZoom" ScaleX="1.0" ScaleY="1.0"/>
+                                    </Grid.LayoutTransform>
+                                    <Image x:Name="SideOriginalImage" Stretch="None" Margin="8,28,8,8"/>
+                                </Grid>
                             </ScrollViewer>
                         </Grid>
                     </Border>
@@ -296,9 +306,16 @@
 
                     <Border Grid.Column="2" Background="#101020" CornerRadius="8" BorderBrush="#00F0FF" BorderThickness="1" ClipToBounds="True">
                         <Grid>
-                            <TextBlock Text="TRANSLATED (INPAINTED)" FontWeight="Bold" FontSize="11" Foreground="#00F0FF" Margin="10,8" VerticalAlignment="Top" HorizontalAlignment="Left"/>
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                                <Image x:Name="SideTranslatedImage" Stretch="Uniform" Margin="8,28,8,8"/>
+                            <TextBlock Text="TRANSLATED (INPAINTED)" FontWeight="Bold" FontSize="11" Foreground="#00F0FF" Margin="10,8" VerticalAlignment="Top" HorizontalAlignment="Left" Panel.ZIndex="10"/>
+                            <ScrollViewer x:Name="SideTranslatedScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                          PanningMode="Both" PreviewMouseWheel="OnSideMouseWheel" ScrollChanged="OnSideTranslatedScrollChanged"
+                                          PreviewMouseDown="OnSideMouseDown" PreviewMouseMove="OnSideMouseMove" PreviewMouseUp="OnSideMouseUp">
+                                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Grid.LayoutTransform>
+                                        <ScaleTransform x:Name="SideTranslatedZoom" ScaleX="1.0" ScaleY="1.0"/>
+                                    </Grid.LayoutTransform>
+                                    <Image x:Name="SideTranslatedImage" Stretch="None" Margin="8,28,8,8"/>
+                                </Grid>
                             </ScrollViewer>
                         </Grid>
                     </Border>
