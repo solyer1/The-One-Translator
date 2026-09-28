@@ -20,6 +20,9 @@ namespace TheOneTranslator.Models
         public double OffsetX { get; set; } = 0;
         public double OffsetY { get; set; } = 0;
 
+        // Number of lines merged into this bubble cluster
+        public int LineCount { get; set; } = 1;
+
         public OcrTextSegment() { }
 
         public OcrTextSegment(string originalText, double x, double y, double width, double height)
@@ -42,7 +45,8 @@ namespace TheOneTranslator.Models
                 Width = Width,
                 Height = Height,
                 OffsetX = OffsetX,
-                OffsetY = OffsetY
+                OffsetY = OffsetY,
+                LineCount = LineCount
             };
         }
     }

@@ -346,25 +346,35 @@ namespace TheOneTranslator.Views
                     double width = seg.Width * scaleX;
                     double height = seg.Height * scaleY;
 
-                    // Google Lens padding: slightly expand pill bounding box by 4px horizontally and 2px vertically
-                    const double padX = 4.0;
-                    const double padY = 2.0;
+                    // Speech bubble padding: slightly expand to ensure 100% coverage of underlying ink
+                    double padX = (_maskMode == 0 || _maskMode == 3) ? 6.0 : 4.0;
+                    double padY = (_maskMode == 0 || _maskMode == 3) ? 4.0 : 2.0;
 
                     double pillLeft = Math.Max(0, left - padX);
                     double pillTop = Math.Max(0, top - padY);
                     double pillWidth = Math.Min(TextAreaContainer.ActualWidth - pillLeft, width + (padX * 2));
                     double pillHeight = Math.Max(16, height + (padY * 2));
 
-                    double calculatedFontSize = Math.Clamp(height * 0.68, 11, 26) + _lensFontSizeOffset;
+                    // Multi-line bubble font sizing: scale by effective line height, not entire bubble height
+                    double avgLineHeight = height / Math.Max(1, seg.LineCount);
+                    double calculatedFontSize = Math.Clamp(avgLineHeight * 0.68, 10.5, 23.0) + _lensFontSizeOffset;
                     calculatedFontSize = Math.Max(9, calculatedFontSize);
+
+                    // Dynamic bubble corner radius: smooth rounded speech bubble appearance
+                    CornerRadius dynamicRadius = pillRadius;
+                    if (_maskMode == 0 || _maskMode == 3)
+                    {
+                        double radiusVal = Math.Clamp(Math.Min(pillWidth, pillHeight) * 0.22, 5.0, 16.0);
+                        dynamicRadius = new CornerRadius(radiusVal);
+                    }
 
                     var pill = new Border
                     {
                         Background = pillBg,
                         BorderBrush = borderBrush,
                         BorderThickness = borderThick,
-                        CornerRadius = pillRadius,
-                        Padding = new Thickness(5, 2, 5, 2),
+                        CornerRadius = dynamicRadius,
+                        Padding = new Thickness(6, 3, 6, 3),
                         MinWidth = pillWidth,
                         MaxWidth = Math.Max(pillWidth, TextAreaContainer.ActualWidth - pillLeft),
                         MinHeight = pillHeight,
@@ -380,8 +390,9 @@ namespace TheOneTranslator.Views
                         FontFamily = new System.Windows.Media.FontFamily("Segoe UI, 'Comic Sans MS', sans-serif"),
                         FontSize = calculatedFontSize,
                         TextWrapping = TextWrapping.Wrap,
-                        TextAlignment = _isCenterAligned ? TextAlignment.Center : TextAlignment.Left,
+                        TextAlignment = (_isCenterAligned || _maskMode == 0 || _maskMode == 3) ? TextAlignment.Center : TextAlignment.Left,
                         VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Center,
                         Effect = textEffect,
                         IsHitTestVisible = false
                     };
