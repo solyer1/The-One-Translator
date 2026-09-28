@@ -273,7 +273,7 @@ namespace TheOneTranslator.Views
             {
                 Title = "Select Manga Pages or Images to Translate",
                 Multiselect = true,
-                Filter = "All Image Files|*.webp;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tiff;*.jfif;*.avif;*.tga|WebP Images (*.webp)|*.webp|PNG Images (*.png)|*.png|JPEG Images (*.jpg;*.jpeg)|*.jpg;*.jpeg|All Files (*.*)|*.*"
+                Filter = "All Supported Images|*.jpg;*.jpeg;*.jpe;*.jfif;*.png;*.webp;*.bmp;*.gif;*.tiff;*.tif;*.avif;*.tga|JPEG Images (*.jpg;*.jpeg;*.jpe;*.jfif)|*.jpg;*.jpeg;*.jpe;*.jfif|PNG Images (*.png)|*.png|WebP Images (*.webp)|*.webp|Bitmap Images (*.bmp)|*.bmp|All Files (*.*)|*.*"
             };
 
             if (dlg.ShowDialog(this) == true && dlg.FileNames != null)
@@ -284,10 +284,20 @@ namespace TheOneTranslator.Views
 
         public void AddImageFiles(IEnumerable<string> filePaths)
         {
+            ImageLensItem? toSelect = null;
+            int addedCount = 0;
+
             foreach (var path in filePaths)
             {
                 if (!File.Exists(path)) continue;
-                if (_queue.Any(q => q.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+
+                var existing = _queue.FirstOrDefault(q => q.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
+                {
+                    // If user selects an existing file again, select it in the queue!
+                    toSelect = existing;
+                    continue;
+                }
 
                 try
                 {
@@ -302,15 +312,32 @@ namespace TheOneTranslator.Views
                         Status = "Pending"
                     };
                     _queue.Add(item);
+                    addedCount++;
+                    toSelect = item;
                 }
                 catch (Exception ex)
                 {
+                    StatusMessageLabel.Text = $"Error loading {System.IO.Path.GetFileName(path)}: {ex.Message}";
                     System.Diagnostics.Debug.WriteLine($"Failed to load image {path}: {ex.Message}");
                 }
             }
 
             UpdateQueueUi();
-            if (_currentItem == null && _queue.Count > 0)
+
+            if (toSelect != null)
+            {
+                QueueListBox.SelectedItem = toSelect;
+                QueueListBox.ScrollIntoView(toSelect);
+                if (addedCount == 0)
+                {
+                    StatusMessageLabel.Text = $"Selected {toSelect.FileName} (already in queue).";
+                }
+                else
+                {
+                    StatusMessageLabel.Text = $"Added {addedCount} image(s) to queue.";
+                }
+            }
+            else if (_currentItem == null && _queue.Count > 0)
             {
                 QueueListBox.SelectedIndex = 0;
             }

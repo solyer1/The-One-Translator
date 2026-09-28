@@ -674,21 +674,30 @@ namespace TheOneTranslator.Services
 
         public static Bitmap LoadAnyImageAsBitmap(string filePath)
         {
-            // Tier 1: Try GDI+
+            // Tier 1: Try GDI+ with decoupled bitmap copy
             try
             {
-                using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                return new Bitmap(stream);
+                byte[] fileBytes = File.ReadAllBytes(filePath);
+                using var ms = new MemoryStream(fileBytes);
+                using var temp = new Bitmap(ms);
+                var copy = new Bitmap(temp.Width, temp.Height, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(copy))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(temp, 0, 0, temp.Width, temp.Height);
+                }
+                return copy;
             }
             catch
             {
                 // Continue to Tier 2
             }
 
-            // Tier 2: Try WPF WIC (Windows Imaging Component - natively supports WebP, HEIC, TIFF)
+            // Tier 2: Try WPF WIC (Windows Imaging Component - natively supports WebP, HEIC, TIFF, JPEG, PNG)
             try
             {
-                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                byte[] fileBytes = File.ReadAllBytes(filePath);
+                using var fs = new MemoryStream(fileBytes);
                 var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
                 if (decoder.Frames.Count > 0)
                 {
@@ -698,7 +707,14 @@ namespace TheOneTranslator.Services
                     encoder.Frames.Add(BitmapFrame.Create(frame));
                     encoder.Save(ms);
                     ms.Position = 0;
-                    return new Bitmap(ms);
+                    using var temp = new Bitmap(ms);
+                    var copy = new Bitmap(temp.Width, temp.Height, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(copy))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(temp, 0, 0, temp.Width, temp.Height);
+                    }
+                    return copy;
                 }
             }
             catch
