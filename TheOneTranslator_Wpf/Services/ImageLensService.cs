@@ -297,17 +297,7 @@ namespace TheOneTranslator.Services
                 w = Math.Clamp(w, 1, image.Width - x1);
                 h = Math.Clamp(h, 1, image.Height - y1);
 
-                if (!isMangaMode)
-                {
-                    // Google Lens mode: default to dark translucent pill with white text
-                    bubble.BackgroundColor = System.Windows.Media.Color.FromArgb(220, 14, 14, 24);
-                    bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
-                    return;
-                }
-
-                // In Manga/Comic Mode:
-                // Check if this bubble is on white paper, colored comic, or inverted.
-                // Sample points around and inside the text area.
+                // Sample points around and inside the text area to determine paper/background tone
                 double cx = x1 + (w / 2.0);
                 double cy = y1 + (h / 2.0);
                 double rx = Math.Max(2.0, w * 0.45);
@@ -468,25 +458,13 @@ namespace TheOneTranslator.Services
                     System.Drawing.Color gdiBg;
                     System.Drawing.Color gdiFg;
 
-                    if (!isMangaMode)
-                    {
-                        // Google Lens Overlay: Sleek translucent dark pill with crisp white text
-                        gdiBg = System.Drawing.Color.FromArgb(220, 14, 14, 24);
-                        gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
+                    bool isLightPaper = (bubble.BackgroundColor.R >= 160 && bubble.BackgroundColor.G >= 160 && bubble.BackgroundColor.B >= 160);
+                    bool isInverted = (bubble.TextColor.R > 200 && bubble.BackgroundColor.R < 80);
 
-                        int radius = Math.Min(6, Math.Min(w, h) / 4);
-                        using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), Math.Max(3, radius));
-                        using var bgBrush = new SolidBrush(gdiBg);
-                        using var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(50, 255, 255, 255), 1f);
-                        g.FillPath(bgBrush, path);
-                        g.DrawPath(borderPen, path);
-                    }
-                    else
+                    if (isMangaMode || isLightPaper)
                     {
-                        // Manga speech bubble
-                        // Ensure speech bubbles have authentic manga scanlation colors:
+                        // Clean Comic/Manga scanlation style:
                         // Pure white paper background and crisp black text
-                        bool isInverted = (bubble.TextColor.R > 200 && bubble.BackgroundColor.R < 80);
                         if (isInverted)
                         {
                             gdiBg = System.Drawing.Color.FromArgb(255, 10, 10, 15);
@@ -513,16 +491,30 @@ namespace TheOneTranslator.Services
 
                         // 1. Paint the original text with the background color
                         // Using a smooth rounded rectangle covering the exact text bounds + small bleed padding
-                        // to guarantee every stroke of the original text is painted over (no peeking letters!).
+                        // to guarantee every stroke of the original text is painted over (no peeking letters!),
+                        // leaving speech bubble outlines, character hair, tails, and artwork 100% visible and untouched!
                         int pad = 2;
                         int px = Math.Max(0, x - pad);
                         int py = Math.Max(0, y - pad);
                         int pw = Math.Min(original.Width - px, w + (pad * 2));
                         int ph = Math.Min(original.Height - py, h + (pad * 2));
 
-                        int radius = Math.Min(10, Math.Min(pw, ph) / 4);
+                        int radius = Math.Min(8, Math.Min(pw, ph) / 4);
                         using var path = CreateRoundedRectanglePath(new Rectangle(px, py, pw, ph), radius);
                         g.FillPath(bgBrush, path);
+                    }
+                    else
+                    {
+                        // Dark background photo in Lens mode: Sleek translucent dark pill with crisp white text
+                        gdiBg = System.Drawing.Color.FromArgb(220, 14, 14, 24);
+                        gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
+
+                        int radius = Math.Min(6, Math.Min(w, h) / 4);
+                        using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), Math.Max(3, radius));
+                        using var bgBrush = new SolidBrush(gdiBg);
+                        using var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(50, 255, 255, 255), 1f);
+                        g.FillPath(bgBrush, path);
+                        g.DrawPath(borderPen, path);
                     }
 
                     // 2. Replace the translated text ON THE EXACT COORDINATES where the original text was

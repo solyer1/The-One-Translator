@@ -34,7 +34,7 @@ namespace TheOneTranslator.Views
         private readonly ObservableCollection<ImageLensItem> _queue = new();
         private ImageLensItem? _currentItem;
 
-        private bool _isMangaMode = false;
+        private bool _isMangaMode = true;
         private float _fontSizeOffset = 0f;
         private bool _isSplitView = false;
         private bool _isSideBySide = false;
@@ -98,6 +98,8 @@ namespace TheOneTranslator.Views
             // Register key bindings for Hold Space to peek
             PreviewKeyDown += OnWindowPreviewKeyDown;
             PreviewKeyUp += OnWindowPreviewKeyUp;
+
+            StatusMessageLabel.Text = "Mode: Comic Bubble • Speech bubbles for manga scans and webtoons.";
         }
 
         private void PopulateModelsForProvider(string pname, string? preferredModel = null)
@@ -507,12 +509,24 @@ namespace TheOneTranslator.Views
                 }
                 else if (!_isMangaMode)
                 {
-                    // Exact Google Lens Overlay (matching Auto-Translate Area & Image 2)
-                    pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC0E0E18"));
-                    pillFg = System.Windows.Media.Brushes.White;
-                    pillBorder = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#35FFFFFF"));
-                    cornerRadius = 5;
-                    borderThick = new Thickness(1);
+                    bool isLight = bubble.BackgroundColor.R >= 160 && bubble.BackgroundColor.G >= 160 && bubble.BackgroundColor.B >= 160;
+                    if (isLight)
+                    {
+                        pillBg = new SolidColorBrush(Colors.White);
+                        pillFg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F0F14"));
+                        pillBorder = System.Windows.Media.Brushes.Transparent;
+                        cornerRadius = 4;
+                        borderThick = new Thickness(0);
+                    }
+                    else
+                    {
+                        // Google Lens Overlay for dark photo regions
+                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC0E0E18"));
+                        pillFg = System.Windows.Media.Brushes.White;
+                        pillBorder = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#35FFFFFF"));
+                        cornerRadius = 5;
+                        borderThick = new Thickness(1);
+                    }
                 }
                 else
                 {

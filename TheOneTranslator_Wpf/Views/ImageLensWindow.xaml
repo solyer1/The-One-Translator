@@ -91,8 +91,8 @@
                 <!-- Mode Toggle -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="STYLE:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <Button x:Name="ModeLensBtn" Content="🔍 Google Lens (Pill)" Click="OnModeLensClicked" Style="{StaticResource ToolbarIconBtn}" Background="#00F0FF" Foreground="#0A0A14" FontWeight="Bold" ToolTip="Google Lens style in-place translucent overlay pills (like Auto-Translate Area &amp; modern Lens)"/>
-                    <Button x:Name="ModeMangaBtn" Content="📖 Comic Bubble" Click="OnModeMangaClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" Foreground="#8888AA" ToolTip="Speech bubbles for black &amp; white manga scans"/>
+                    <Button x:Name="ModeMangaBtn" Content="📖 Comic Bubble" Click="OnModeMangaClicked" Style="{StaticResource ToolbarIconBtn}" Background="#00F0FF" Foreground="#0A0A14" FontWeight="Bold" ToolTip="Speech bubbles for black &amp; white manga scans and webtoons"/>
+                    <Button x:Name="ModeLensBtn" Content="🔍 Google Lens (Pill)" Click="OnModeLensClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" Foreground="#8888AA" ToolTip="Google Lens style in-place translucent overlay pills (like Auto-Translate Area &amp; modern Lens)"/>
                 </StackPanel>
 
                 <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
