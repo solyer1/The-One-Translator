@@ -87,9 +87,9 @@
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <!-- Mode Toggle -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="MODE:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <Button x:Name="ModeMangaBtn" Content="📖 Manga / Comic" Click="OnModeMangaClicked" Style="{StaticResource ToolbarIconBtn}" Background="#6C63FF" Foreground="White" ToolTip="Specialized for Japanese manga &amp; comics (Vertical tategaki, right-to-left panels, speech bubble inpainting)"/>
-                    <Button x:Name="ModeLensBtn" Content="🔍 Google Lens" Click="OnModeLensClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" Foreground="#8888AA" ToolTip="General image &amp; signboard translation (Horizontal pills, signs, game CGs)"/>
+                    <TextBlock Text="STYLE:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Button x:Name="ModeLensBtn" Content="🔍 Google Lens (Pill)" Click="OnModeLensClicked" Style="{StaticResource ToolbarIconBtn}" Background="#00F0FF" Foreground="#0A0A14" FontWeight="Bold" ToolTip="Google Lens style in-place translucent overlay pills (like Auto-Translate Area &amp; modern Lens)"/>
+                    <Button x:Name="ModeMangaBtn" Content="📖 Comic Bubble" Click="OnModeMangaClicked" Style="{StaticResource ToolbarIconBtn}" Background="#252540" Foreground="#8888AA" ToolTip="Speech bubbles for black &amp; white manga scans"/>
                 </StackPanel>
 
                 <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>

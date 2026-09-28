@@ -34,7 +34,7 @@ namespace TheOneTranslator.Views
         private readonly ObservableCollection<ImageLensItem> _queue = new();
         private ImageLensItem? _currentItem;
 
-        private bool _isMangaMode = true;
+        private bool _isMangaMode = false;
         private bool _isSplitView = false;
         private bool _isSideBySide = false;
         private bool _isPeeking = false;
@@ -189,24 +189,40 @@ namespace TheOneTranslator.Views
         private void OnModeMangaClicked(object sender, RoutedEventArgs e)
         {
             _isMangaMode = true;
-            ModeMangaBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6C63FF"));
-            ModeMangaBtn.Foreground = Brushes.White;
+            ModeMangaBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+            ModeMangaBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A0A14"));
+            ModeMangaBtn.FontWeight = FontWeights.Bold;
             ModeLensBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
             ModeLensBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+            ModeLensBtn.FontWeight = FontWeights.Normal;
 
-            StatusMessageLabel.Text = "Mode: Manga / Comic • Vertical Japanese (tategaki), right-to-left panels & bubble inpainting enabled.";
+            StatusMessageLabel.Text = "Mode: Comic Bubble • Speech bubbles for manga scans.";
+            if (_currentItem != null && _currentItem.OriginalBitmap != null && _currentItem.Bubbles.Any())
+            {
+                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, true);
+                _currentItem.InpaintedBitmap = newInpainted;
+                _currentItem.InpaintedSource = ImageLensService.BitmapToBitmapSource(newInpainted);
+            }
             if (_currentItem != null) RenderCurrentItemView();
         }
 
         private void OnModeLensClicked(object sender, RoutedEventArgs e)
         {
             _isMangaMode = false;
-            ModeLensBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6C63FF"));
-            ModeLensBtn.Foreground = Brushes.White;
+            ModeLensBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+            ModeLensBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A0A14"));
+            ModeLensBtn.FontWeight = FontWeights.Bold;
             ModeMangaBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
             ModeMangaBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+            ModeMangaBtn.FontWeight = FontWeights.Normal;
 
-            StatusMessageLabel.Text = "Mode: Google Lens • General document, signage, dialogue box & game CG translation.";
+            StatusMessageLabel.Text = "Mode: Google Lens (Pill) • In-place dark translucent pills with crisp white text.";
+            if (_currentItem != null && _currentItem.OriginalBitmap != null && _currentItem.Bubbles.Any())
+            {
+                var newInpainted = _lensService.GenerateInpaintedBitmap(_currentItem.OriginalBitmap, _currentItem.Bubbles, false);
+                _currentItem.InpaintedBitmap = newInpainted;
+                _currentItem.InpaintedSource = ImageLensService.BitmapToBitmapSource(newInpainted);
+            }
             if (_currentItem != null) RenderCurrentItemView();
         }
 
@@ -408,36 +424,74 @@ namespace TheOneTranslator.Views
                 double bw = Math.Max(24, Math.Min(imgW - bx, pixelRect.Width));
                 double bh = Math.Max(16, Math.Min(imgH - by, pixelRect.Height));
 
+                bool isThai = bubble.TranslatedText.Any(c => c >= 0x0E00 && c <= 0x0E7F);
+
+                System.Windows.Media.Brush pillBg;
+                System.Windows.Media.Brush pillFg;
+                System.Windows.Media.Brush pillBorder;
+                double cornerRadius;
+                Thickness borderThick;
+
+                if (!_isMangaMode)
+                {
+                    // Exact Google Lens Overlay (matching Auto-Translate Area & Image 2)
+                    pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#DC0E0E18"));
+                    pillFg = Brushes.White;
+                    pillBorder = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#35FFFFFF"));
+                    cornerRadius = 5;
+                    borderThick = new Thickness(1);
+                }
+                else
+                {
+                    pillBg = new SolidColorBrush(bubble.BackgroundColor);
+                    pillFg = new SolidColorBrush(bubble.TextColor);
+                    pillBorder = new SolidColorBrush(Color.FromArgb(120, bubble.TextColor.R, bubble.TextColor.G, bubble.TextColor.B));
+                    cornerRadius = Math.Min(16, Math.Min(bw, bh) / 3);
+                    borderThick = new Thickness(1.5);
+                }
+
                 var border = new Border
                 {
                     Width = bw,
                     Height = bh,
-                    CornerRadius = new CornerRadius(_isMangaMode ? Math.Min(16, Math.Min(bw, bh) / 3) : 6),
-                    Background = new SolidColorBrush(bubble.BackgroundColor),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(120, bubble.TextColor.R, bubble.TextColor.G, bubble.TextColor.B)),
-                    BorderThickness = new Thickness(_isMangaMode ? 1.5 : 1),
-                    Padding = new Thickness(Math.Max(3, bw * 0.05), Math.Max(3, bh * 0.05), Math.Max(3, bw * 0.05), Math.Max(3, bh * 0.05)),
+                    CornerRadius = new CornerRadius(cornerRadius),
+                    Background = pillBg,
+                    BorderBrush = pillBorder,
+                    BorderThickness = borderThick,
+                    Padding = new Thickness(Math.Max(5, bw * 0.04), Math.Max(3, bh * 0.04), Math.Max(5, bw * 0.04), Math.Max(3, bh * 0.04)),
                     Effect = new DropShadowEffect
                     {
-                        BlurRadius = 6,
+                        BlurRadius = 4,
                         ShadowDepth = 1,
-                        Opacity = 0.35,
+                        Opacity = 0.5,
                         Color = Colors.Black
                     },
                     Cursor = Cursors.Hand
                 };
 
+                string fontFamily = isThai
+                    ? "Leelawadee UI, Segoe UI, Tahoma, sans-serif"
+                    : (_isMangaMode ? "Comic Sans MS, Segoe UI" : "Leelawadee UI, Segoe UI, Tahoma, sans-serif");
+
                 var tb = new TextBlock
                 {
                     Text = bubble.TranslatedText,
-                    Foreground = new SolidColorBrush(bubble.TextColor),
-                    FontFamily = new System.Windows.Media.FontFamily(_isMangaMode ? "Comic Sans MS, Segoe UI" : "Segoe UI"),
-                    FontWeight = FontWeights.Bold,
-                    FontSize = Math.Max(9.0, Math.Min(18.0, bh / 3.0)),
+                    Foreground = pillFg,
+                    FontFamily = new System.Windows.Media.FontFamily(fontFamily),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = Math.Max(9.5, Math.Min(20.0, bh / 2.8)),
                     TextWrapping = TextWrapping.Wrap,
                     TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Center
+                };
+
+                tb.Effect = new DropShadowEffect
+                {
+                    BlurRadius = 3,
+                    ShadowDepth = 1,
+                    Color = Colors.Black,
+                    Opacity = 0.95
                 };
 
                 border.Child = tb;

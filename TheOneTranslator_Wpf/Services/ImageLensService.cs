@@ -322,23 +322,16 @@ namespace TheOneTranslator.Services
 
                     int luminance = (int)((avgR * 299 + avgG * 587 + avgB * 114) / 1000);
 
-                    // If light background (typical manga bubble)
-                    if (luminance >= 130)
-                    {
-                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
-                        bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
-                    }
-                    else
-                    {
-                        // Dark background / night scene
-                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(20, 20, 28);
-                        bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
-                    }
+                    // Use sampled background color for natural page tone
+                    bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
+                    bubble.TextColor = luminance >= 135
+                        ? System.Windows.Media.Color.FromRgb(15, 15, 20)
+                        : System.Windows.Media.Color.FromRgb(255, 255, 255);
                 }
             }
             catch
             {
-                bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(240, 240, 240);
                 bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
             }
         }
@@ -373,47 +366,56 @@ namespace TheOneTranslator.Services
                     w = Math.Min(original.Width - x, Math.Max(20, w));
                     h = Math.Min(original.Height - y, Math.Max(15, h));
 
-                    // 1. Draw Inpainting Mask (Speech Bubble or Pill)
-                    System.Drawing.Color gdiBg = System.Drawing.Color.FromArgb(
-                        bubble.BackgroundColor.A,
-                        bubble.BackgroundColor.R,
-                        bubble.BackgroundColor.G,
-                        bubble.BackgroundColor.B);
+                    System.Drawing.Color gdiBg;
+                    System.Drawing.Color gdiFg;
 
-                    System.Drawing.Color gdiFg = System.Drawing.Color.FromArgb(
-                        bubble.TextColor.A,
-                        bubble.TextColor.R,
-                        bubble.TextColor.G,
-                        bubble.TextColor.B);
-
-                    using (var bgBrush = new SolidBrush(gdiBg))
-                    using (var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(120, gdiFg), 1.5f))
+                    if (!isMangaMode)
                     {
-                        if (isMangaMode)
-                        {
-                            // Speech bubble shape: Rounded rectangle with smooth curve
-                            int radius = Math.Min(18, Math.Min(w, h) / 3);
-                            using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), radius);
-                            g.FillPath(bgBrush, path);
-                            g.DrawPath(borderPen, path);
-                        }
-                        else
-                        {
-                            // Modern Lens Pill
-                            int radius = Math.Min(12, Math.Min(w, h) / 4);
-                            using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), radius);
-                            g.FillPath(bgBrush, path);
-                        }
+                        // Exact Google Lens Overlay (matching Auto-Translate Area & Image 2)
+                        // Sleek translucent dark pill with crisp white text
+                        gdiBg = System.Drawing.Color.FromArgb(220, 14, 14, 24);
+                        gdiFg = System.Drawing.Color.FromArgb(255, 255, 255, 255);
+
+                        int radius = Math.Min(6, Math.Min(w, h) / 4);
+                        using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), Math.Max(3, radius));
+                        using var bgBrush = new SolidBrush(gdiBg);
+                        using var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(50, 255, 255, 255), 1f);
+                        g.FillPath(bgBrush, path);
+                        g.DrawPath(borderPen, path);
+                    }
+                    else
+                    {
+                        // Manga speech bubble
+                        gdiBg = System.Drawing.Color.FromArgb(
+                            bubble.BackgroundColor.A,
+                            bubble.BackgroundColor.R,
+                            bubble.BackgroundColor.G,
+                            bubble.BackgroundColor.B);
+
+                        gdiFg = System.Drawing.Color.FromArgb(
+                            bubble.TextColor.A,
+                            bubble.TextColor.R,
+                            bubble.TextColor.G,
+                            bubble.TextColor.B);
+
+                        int radius = Math.Min(16, Math.Min(w, h) / 3);
+                        using var path = CreateRoundedRectanglePath(new Rectangle(x, y, w, h), radius);
+                        using var bgBrush = new SolidBrush(gdiBg);
+                        using var borderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(120, gdiFg), 1.5f);
+                        g.FillPath(bgBrush, path);
+                        g.DrawPath(borderPen, path);
                     }
 
-                    // 2. Render Scaled & Wrapped Translated Text
+                    // 2. Render Scaled & Wrapped Translated Text with drop shadow
+                    using (var shadowBrush = new SolidBrush(System.Drawing.Color.FromArgb(170, 0, 0, 0)))
                     using (var textBrush = new SolidBrush(gdiFg))
                     {
-                        int padX = Math.Max(4, w / 15);
-                        int padY = Math.Max(4, h / 15);
+                        int padX = Math.Max(5, w / 25);
+                        int padY = Math.Max(3, h / 25);
                         var textRect = new RectangleF(x + padX, y + padY, w - (padX * 2), h - (padY * 2));
+                        var shadowRect = new RectangleF(x + padX + 1.2f, y + padY + 1.2f, w - (padX * 2), h - (padY * 2));
 
-                        if (textRect.Width > 10 && textRect.Height > 10)
+                        if (textRect.Width > 8 && textRect.Height > 8)
                         {
                             using var font = FindBestFittingFont(g, bubble.TranslatedText, textRect, isMangaMode);
                             var stringFormat = new StringFormat
@@ -422,6 +424,10 @@ namespace TheOneTranslator.Services
                                 LineAlignment = StringAlignment.Center,
                                 Trimming = StringTrimming.EllipsisWord
                             };
+                            if (!isMangaMode || gdiFg.R > 200)
+                            {
+                                g.DrawString(bubble.TranslatedText, font, shadowBrush, shadowRect, stringFormat);
+                            }
                             g.DrawString(bubble.TranslatedText, font, textBrush, textRect, stringFormat);
                         }
                     }
@@ -433,9 +439,17 @@ namespace TheOneTranslator.Services
 
         private static Font FindBestFittingFont(Graphics g, string text, RectangleF bounds, bool isComic)
         {
-            string fontName = isComic ? "Comic Sans MS" : "Segoe UI";
+            bool isThai = text.Any(c => c >= 0x0E00 && c <= 0x0E7F);
+            string fontName = "Segoe UI";
+            if (isThai)
+            {
+                fontName = "Leelawadee UI";
+            }
+            else if (isComic)
+            {
+                fontName = "Comic Sans MS";
+            }
 
-            // Fallback font detection
             FontFamily family;
             try
             {
@@ -443,11 +457,18 @@ namespace TheOneTranslator.Services
             }
             catch
             {
-                family = FontFamily.GenericSansSerif;
+                try
+                {
+                    family = new FontFamily("Segoe UI");
+                }
+                catch
+                {
+                    family = FontFamily.GenericSansSerif;
+                }
             }
 
             // Binary search or stepped descent from max font size to min
-            for (float size = 22f; size >= 9f; size -= 1.0f)
+            for (float size = 26f; size >= 9f; size -= 1.0f)
             {
                 var testFont = new Font(family, size, System.Drawing.FontStyle.Bold);
                 var measured = g.MeasureString(text, testFont, (int)bounds.Width);
