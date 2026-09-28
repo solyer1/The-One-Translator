@@ -6,8 +6,7 @@
         WindowStartupLocation="CenterScreen"
         Background="#0A0A14"
         Foreground="#E8E8F0"
-        FontFamily="Segoe UI"
-        Icon="../app.ico">
+        FontFamily="Segoe UI">
 
     <Window.Resources>
         <Style x:Key="ModernBtn" TargetType="Button">
