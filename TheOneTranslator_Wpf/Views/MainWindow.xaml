@@ -117,9 +117,11 @@
                     </StackPanel>
 
                     <!-- Quick Manga / Studio Shortcut -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
                         <Button Content="📖 Manga &amp; Lens Studio" Click="OnOpenImageLensStudioClicked"
-                                Style="{StaticResource ModernBtn}" Background="#35FFFFFF" Foreground="White" FontSize="11" Padding="10,5"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource ModernBtn}" Background="#0A0A20" BorderBrush="#00F0FF" BorderThickness="1"
+                                Foreground="#00F0FF" FontWeight="Bold" FontSize="11" Padding="12,5" Cursor="Hand"
                                 ToolTip="Open the Manga &amp; Image Lens Studio (Google Lens overlays, speech bubble inpainting, batch pages)"/>
                     </StackPanel>
 
@@ -154,22 +156,31 @@
                 <Border x:Name="SidebarBorder" Grid.Column="0" Background="#E61A1A2E" CornerRadius="12" BorderBrush="#353555" BorderThickness="1" Padding="14">
                     <Grid>
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/> <!-- Mode toggle -->
+                            <RowDefinition Height="Auto"/> <!-- Mode toggle & Studio launch -->
                             <RowDefinition Height="*"/>    <!-- Scrollable configuration -->
                             <RowDefinition Height="Auto"/> <!-- Quick Actions -->
                         </Grid.RowDefinitions>
 
-                        <!-- Mode Segmented Control -->
-                        <Grid Grid.Row="0" Margin="0,0,0,14">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Button x:Name="ModeTranslateBtn" Grid.Column="0" Content="🔤 Translate" Click="OnModeTranslateClicked"
-                                    Style="{StaticResource ModernBtn}" Background="#6C63FF" Margin="0,0,3,0"/>
-                            <Button x:Name="ModeChatBtn" Grid.Column="1" Content="💬 Chat" Click="OnModeChatClicked"
-                                    Style="{StaticResource ModernBtn}" Background="#252540" Margin="3,0,0,0"/>
-                        </Grid>
+                        <!-- Top Quick Launch & Mode Controls -->
+                        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                            <!-- Prominent Manga & Lens Studio Launch Button -->
+                            <Button Content="📖 Manga &amp; Image Lens Studio" Click="OnOpenImageLensStudioClicked"
+                                    Style="{StaticResource ModernBtn}" Background="#6C63FF" Foreground="White" FontWeight="Bold" FontSize="12"
+                                    Padding="10,8" Margin="0,0,0,8" Cursor="Hand"
+                                    ToolTip="Open the dedicated Manga &amp; Image Lens Studio window with batch queue, zoom/pan, speech bubble inpainting, and split comparison slider."/>
+
+                            <!-- Mode Segmented Control -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="ModeTranslateBtn" Grid.Column="0" Content="🔤 Translate" Click="OnModeTranslateClicked"
+                                        Style="{StaticResource ModernBtn}" Background="#6C63FF" Margin="0,0,3,0"/>
+                                <Button x:Name="ModeChatBtn" Grid.Column="1" Content="💬 Chat" Click="OnModeChatClicked"
+                                        Style="{StaticResource ModernBtn}" Background="#252540" Margin="3,0,0,0"/>
+                            </Grid>
+                        </StackPanel>
 
                         <!-- Scrollable Controls -->
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
@@ -378,6 +389,7 @@
                                          PreviewKeyDown="OnQuickTranslatePreviewKeyDown"
                                          ToolTip="Type or paste text to translate directly (Enter to translate, Shift+Enter for newline)..."/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
+                                    <Button Content="📖 Manga Studio" Click="OnOpenImageLensStudioClicked" Style="{StaticResource ModernBtn}" Background="#1E1E38" BorderBrush="#6C63FF" BorderThickness="1" Foreground="#00F0FF" FontWeight="Bold" Margin="0,0,6,0" Padding="10,8" ToolTip="Open Manga &amp; Image Lens Studio"/>
                                     <Button Content="📋 Paste" Click="OnPasteAndTranslateClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0" Padding="10,8" ToolTip="Paste clipboard &amp; translate"/>
                                     <Button Content="Translate ▶" Click="OnQuickTranslateClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Padding="12,8"/>
                                 </StackPanel>
