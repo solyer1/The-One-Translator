@@ -300,71 +300,92 @@ namespace TheOneTranslator.Services
                 w = Math.Clamp(w, 1, image.Width - x1);
                 h = Math.Clamp(h, 1, image.Height - y1);
 
-                // Sample points along the outer perimeter / edges of the bounding box.
-                // The perimeter represents the pure background canvas (manga paper, anime dialogue bar, etc.)
-                // because the text characters are located inside the interior of the bounding box.
-                var perimeterPixels = new List<System.Drawing.Color>();
+                // Sample interior pixels with inset to avoid touching dark speech balloon borders or exterior artwork
+                int insetX = Math.Max(2, Math.Min(8, w / 6));
+                int insetY = Math.Max(2, Math.Min(8, h / 6));
+                int sx1 = x1 + insetX;
+                int sy1 = y1 + insetY;
+                int sw = Math.Max(2, w - (insetX * 2));
+                int sh = Math.Max(2, h - (insetY * 2));
 
-                int stepsX = Math.Max(4, Math.Min(30, w / 4));
-                int stepsY = Math.Max(3, Math.Min(20, h / 4));
+                var samples = new List<System.Drawing.Color>();
+                int gridX = Math.Max(3, Math.Min(12, sw / 6));
+                int gridY = Math.Max(3, Math.Min(10, sh / 6));
 
-                // Top & Bottom edges
-                for (int i = 0; i <= stepsX; i++)
+                for (int gx = 0; gx <= gridX; gx++)
                 {
-                    int px = Math.Clamp(x1 + (int)(i * (w - 1) / (float)stepsX), 0, image.Width - 1);
-                    int pyTop = Math.Clamp(y1, 0, image.Height - 1);
-                    int pyBot = Math.Clamp(y1 + h - 1, 0, image.Height - 1);
-
-                    perimeterPixels.Add(image.GetPixel(px, pyTop));
-                    perimeterPixels.Add(image.GetPixel(px, pyBot));
+                    for (int gy = 0; gy <= gridY; gy++)
+                    {
+                        int px = Math.Clamp(sx1 + (int)(gx * (sw - 1) / (float)gridX), 0, image.Width - 1);
+                        int py = Math.Clamp(sy1 + (int)(gy * (sh - 1) / (float)gridY), 0, image.Height - 1);
+                        samples.Add(image.GetPixel(px, py));
+                    }
                 }
 
-                // Left & Right edges
-                for (int j = 1; j < stepsY; j++)
+                if (samples.Count > 0)
                 {
-                    int py = Math.Clamp(y1 + (int)(j * (h - 1) / (float)stepsY), 0, image.Height - 1);
-                    int pxLeft = Math.Clamp(x1, 0, image.Width - 1);
-                    int pxRight = Math.Clamp(x1 + w - 1, 0, image.Width - 1);
+                    // Sort samples by luminance
+                    var sorted = samples.OrderBy(c => (c.R * 299 + c.G * 587 + c.B * 114) / 1000.0).ToList();
 
-                    perimeterPixels.Add(image.GetPixel(pxLeft, py));
-                    perimeterPixels.Add(image.GetPixel(pxRight, py));
-                }
+                    int p50Idx = sorted.Count / 2;
+                    int p75Idx = (int)(sorted.Count * 0.75);
+                    double p50Lum = (sorted[p50Idx].R * 299 + sorted[p50Idx].G * 587 + sorted[p50Idx].B * 114) / 1000.0;
+                    double p75Lum = (sorted[p75Idx].R * 299 + sorted[p75Idx].G * 587 + sorted[p75Idx].B * 114) / 1000.0;
 
-                if (perimeterPixels.Count > 0)
-                {
-                    long sumR = 0, sumG = 0, sumB = 0;
-                    foreach (var c in perimeterPixels)
+                    // In manga speech bubbles, the background takes up 75%+ of the area.
+                    // If p50Lum > 120 or p75Lum > 160, it's overwhelmingly a light/white speech bubble.
+                    bool isLightBg = p50Lum > 120 || (isMangaMode && p75Lum > 150);
+
+                    if (isLightBg)
                     {
-                        sumR += c.R;
-                        sumG += c.G;
-                        sumB += c.B;
-                    }
+                        // Background cluster: average the brighter 40th to 90th percentile to avoid dark text pixels
+                        int startIdx = (int)(sorted.Count * 0.40);
+                        int endIdx = Math.Min(sorted.Count - 1, (int)(sorted.Count * 0.90));
+                        long rSum = 0, gSum = 0, bSum = 0, count = 0;
+                        for (int i = startIdx; i <= endIdx; i++)
+                        {
+                            rSum += sorted[i].R;
+                            gSum += sorted[i].G;
+                            bSum += sorted[i].B;
+                            count++;
+                        }
 
-                    byte avgR = (byte)(sumR / perimeterPixels.Count);
-                    byte avgG = (byte)(sumG / perimeterPixels.Count);
-                    byte avgB = (byte)(sumB / perimeterPixels.Count);
+                        byte avgR = count > 0 ? (byte)(rSum / count) : (byte)255;
+                        byte avgG = count > 0 ? (byte)(gSum / count) : (byte)255;
+                        byte avgB = count > 0 ? (byte)(bSum / count) : (byte)255;
 
-                    double bgLuminance = (avgR * 299 + avgG * 587 + avgB * 114) / 1000.0;
-
-                    // Check for near-white manga paper (grayscale white bubble)
-                    bool isNearWhite = avgR >= 200 && avgG >= 200 && avgB >= 200 &&
-                                       Math.Abs(avgR - avgG) < 20 && Math.Abs(avgG - avgB) < 20;
-
-                    if (isNearWhite)
-                    {
-                        // Clean pure white for manga bubble
-                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
-                        bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
-                    }
-                    else if (bgLuminance >= 135)
-                    {
-                        // Light background (cream paper, pastel bubble, light banner)
-                        bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
-                        bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                        // Check for near-white manga paper
+                        if (avgR >= 200 && avgG >= 200 && avgB >= 200 &&
+                            Math.Abs(avgR - avgG) < 20 && Math.Abs(avgG - avgB) < 20)
+                        {
+                            bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
+                            bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                        }
+                        else
+                        {
+                            bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
+                            bubble.TextColor = System.Windows.Media.Color.FromRgb(15, 15, 20);
+                        }
                     }
                     else
                     {
-                        // Dark background (anime dialogue bar, night scene, dark subtitle banner)
+                        // True dark background (e.g. black demon bubble or dark subtitle bar)
+                        // Average the lower 10th to 50th percentile to avoid white text characters
+                        int startIdx = Math.Max(0, (int)(sorted.Count * 0.10));
+                        int endIdx = sorted.Count / 2;
+                        long rSum = 0, gSum = 0, bSum = 0, count = 0;
+                        for (int i = startIdx; i <= endIdx; i++)
+                        {
+                            rSum += sorted[i].R;
+                            gSum += sorted[i].G;
+                            bSum += sorted[i].B;
+                            count++;
+                        }
+
+                        byte avgR = count > 0 ? (byte)(rSum / count) : (byte)15;
+                        byte avgG = count > 0 ? (byte)(gSum / count) : (byte)15;
+                        byte avgB = count > 0 ? (byte)(bSum / count) : (byte)20;
+
                         bubble.BackgroundColor = System.Windows.Media.Color.FromRgb(avgR, avgG, avgB);
                         bubble.TextColor = System.Windows.Media.Color.FromRgb(255, 255, 255);
                     }
@@ -463,32 +484,6 @@ namespace TheOneTranslator.Services
                     if (!isTransparentBg)
                     {
                         var gdiBg = System.Drawing.Color.FromArgb(255, bubble.BackgroundColor.R, bubble.BackgroundColor.G, bubble.BackgroundColor.B);
-
-                        // If bubble was moved away from its original detected position, also erase original text location
-                        if (bubble.OriginalNormalizedBounds.HasValue &&
-                            (Math.Abs(bubble.OriginalNormalizedBounds.Value.X - bubble.NormalizedBounds.X) > 0.005 ||
-                             Math.Abs(bubble.OriginalNormalizedBounds.Value.Y - bubble.NormalizedBounds.Y) > 0.005))
-                        {
-                            var origBounds = bubble.OriginalNormalizedBounds.Value;
-                            int ox = (int)Math.Clamp(origBounds.X * original.Width, 0, original.Width - 1);
-                            int oy = (int)Math.Clamp(origBounds.Y * original.Height, 0, original.Height - 1);
-                            int ow = (int)Math.Clamp(origBounds.Width * original.Width, 15, original.Width - ox);
-                            int oh = (int)Math.Clamp(origBounds.Height * original.Height, 12, original.Height - oy);
-
-                            int opad = 3;
-                            int opx = Math.Max(0, ox - opad);
-                            int opy = Math.Max(0, oy - opad);
-                            int opw = Math.Min(original.Width - opx, ow + (opad * 2));
-                            int oph = Math.Min(original.Height - opy, oh + (opad * 2));
-                            int oradius = Math.Min(8, Math.Min(opw, oph) / 4);
-
-                            using (var opath = CreateRoundedRectanglePath(new Rectangle(opx, opy, opw, oph), oradius))
-                            using (var obgBrush = new SolidBrush(gdiBg))
-                            {
-                                g.FillPath(obgBrush, opath);
-                            }
-                        }
-
                         int pad = 3;
                         int px = Math.Max(0, x - pad);
                         int py = Math.Max(0, y - pad);
