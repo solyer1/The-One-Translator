@@ -1319,13 +1319,21 @@ namespace TheOneTranslator.Views
 
         public ImageLensWindow OpenImageLensStudio(IEnumerable<string>? initialFiles = null)
         {
+            string currentProv = ProviderComboBox.SelectedItem as string ?? "";
+            string currentModel = ModelComboBox.SelectedItem as string ?? "";
+            string currentKey = ApiKeyPasswordBox.Password ?? ApiKeyTextBox.Text ?? "";
+
             if (_imageLensWindow == null || !_imageLensWindow.IsLoaded)
             {
-                _imageLensWindow = new ImageLensWindow(_imageLensService, _configService, _aiService)
+                _imageLensWindow = new ImageLensWindow(_imageLensService, _configService, _aiService, currentProv, currentModel, currentKey)
                 {
                     Owner = this
                 };
                 _imageLensWindow.Closed += (s, e) => { _imageLensWindow = null; };
+            }
+            else
+            {
+                _imageLensWindow.SetActiveProviderAndModel(currentProv, currentModel);
             }
 
             if (initialFiles != null && initialFiles.Any())

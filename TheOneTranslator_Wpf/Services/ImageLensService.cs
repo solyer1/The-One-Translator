@@ -44,13 +44,38 @@ namespace TheOneTranslator.Services
         {
             if (image == null) return new List<MangaTextBubble>();
 
-            var resolved = _aiService.FindBestVisionProvider(providerName, model, apiKey);
-            if (resolved == null)
+            string pName = providerName;
+            string pModel = model;
+            string pKey = apiKey;
+
+            // If user did not specify a provider, find the best vision-capable fallback
+            if (string.IsNullOrWhiteSpace(pName))
             {
-                throw new InvalidOperationException("No vision-capable AI provider configured. Please check your API key in the provider settings.");
+                var resolved = _aiService.FindBestVisionProvider(providerName, model, apiKey);
+                if (resolved == null)
+                {
+                    throw new InvalidOperationException("No vision-capable AI provider configured. Please check your API key in the provider settings.");
+                }
+                (pName, pModel, pKey) = resolved.Value;
+            }
+            else
+            {
+                // Ensure API key and model are populated from config if empty
+                if (string.IsNullOrWhiteSpace(pKey))
+                {
+                    if (_configService.Config.CustomProviders.TryGetValue(pName, out var cp))
+                    {
+                        pKey = cp.ApiKey;
+                        if (string.IsNullOrWhiteSpace(pModel)) pModel = cp.SelectedModel;
+                    }
+                    else if (_configService.Config.Providers.TryGetValue(pName, out var ps))
+                    {
+                        pKey = ps.ApiKey;
+                        if (string.IsNullOrWhiteSpace(pModel)) pModel = ps.SelectedModel;
+                    }
+                }
             }
 
-            var (pName, pModel, pKey) = resolved.Value;
             var (type, baseUrl) = _aiService.GetProviderInfo(pName);
             var (base64Image, mimeType) = AiService.PrepareOptimizedImage(image);
 

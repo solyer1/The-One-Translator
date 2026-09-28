@@ -71,8 +71,13 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="ActiveProviderModelTag" Text="Gemini • gemini-2.0-flash" Foreground="#00E5A0" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="AI PROVIDER:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="StudioProviderComboBox" Width="140" Height="26" SelectionChanged="OnStudioProviderChanged" VerticalContentAlignment="Center" Margin="0,0,8,0"
+                              ToolTip="Select AI provider for Manga &amp; Lens Translation"/>
+                    <TextBlock Text="MODEL:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="StudioModelComboBox" Width="190" Height="26" SelectionChanged="OnStudioModelChanged" VerticalContentAlignment="Center" Margin="0,0,4,0"
+                              ToolTip="Select model for the active AI provider"/>
                 </StackPanel>
             </Grid>
         </Border>

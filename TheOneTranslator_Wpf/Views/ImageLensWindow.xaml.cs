@@ -48,7 +48,7 @@ namespace TheOneTranslator.Views
 
         private CancellationTokenSource? _activeCts;
 
-        public ImageLensWindow(ImageLensService lensService, ConfigService configService, AiService aiService)
+        public ImageLensWindow(ImageLensService lensService, ConfigService configService, AiService aiService, string? initialProvider = null, string? initialModel = null, string? initialApiKey = null)
         {
             InitializeComponent();
 
@@ -68,13 +68,76 @@ namespace TheOneTranslator.Views
                 TargetLangComboBox.SelectedIndex = 0;
             }
 
-            // Display active model
-            var (pname, model, _) = GetActiveVisionProvider();
-            ActiveProviderModelTag.Text = $"{pname} • {model}";
+            // Populate Providers (Custom Providers + Built-in)
+            var providerNames = new List<string>(_configService.Config.Providers.Keys);
+            foreach (var cp in _configService.Config.CustomProviders.Keys)
+            {
+                if (!providerNames.Contains(cp)) providerNames.Add(cp);
+            }
+            StudioProviderComboBox.ItemsSource = providerNames;
+
+            string targetProv = initialProvider ?? "";
+            if (string.IsNullOrEmpty(targetProv) || !providerNames.Contains(targetProv))
+            {
+                targetProv = providerNames.FirstOrDefault() ?? "Gemini";
+            }
+            StudioProviderComboBox.SelectedItem = targetProv;
+            PopulateModelsForProvider(targetProv, initialModel);
 
             // Register key bindings for Hold Space to peek
             PreviewKeyDown += OnWindowPreviewKeyDown;
             PreviewKeyUp += OnWindowPreviewKeyUp;
+        }
+
+        private void PopulateModelsForProvider(string pname, string? preferredModel = null)
+        {
+            var models = new List<string>();
+            if (_configService.Config.CustomProviders.TryGetValue(pname, out var cp))
+            {
+                if (!string.IsNullOrEmpty(cp.SelectedModel)) models.Add(cp.SelectedModel);
+            }
+            if (_configService.Config.ProviderModels.TryGetValue(pname, out var pml))
+            {
+                foreach (var m in pml)
+                {
+                    if (!models.Contains(m)) models.Add(m);
+                }
+            }
+            if (_configService.Config.Providers.TryGetValue(pname, out var ps) && !string.IsNullOrEmpty(ps.SelectedModel))
+            {
+                if (!models.Contains(ps.SelectedModel)) models.Add(ps.SelectedModel);
+            }
+            if (!models.Any()) models.Add("default");
+
+            StudioModelComboBox.ItemsSource = models;
+            if (!string.IsNullOrEmpty(preferredModel) && models.Contains(preferredModel))
+            {
+                StudioModelComboBox.SelectedItem = preferredModel;
+            }
+            else
+            {
+                StudioModelComboBox.SelectedIndex = 0;
+            }
+        }
+
+        private void OnStudioProviderChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (StudioProviderComboBox.SelectedItem is not string pname) return;
+            PopulateModelsForProvider(pname);
+        }
+
+        private void OnStudioModelChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Model selection updated
+        }
+
+        public void SetActiveProviderAndModel(string provider, string model)
+        {
+            if (!string.IsNullOrEmpty(provider) && StudioProviderComboBox.ItemsSource is List<string> list && list.Contains(provider))
+            {
+                StudioProviderComboBox.SelectedItem = provider;
+                PopulateModelsForProvider(provider, model);
+            }
         }
 
         // ===================== MODE SWITCHING =====================
@@ -486,19 +549,36 @@ namespace TheOneTranslator.Views
 
         private (string provider, string model, string apiKey) GetActiveVisionProvider()
         {
+            string pname = StudioProviderComboBox.SelectedItem as string ?? "";
+            string model = StudioModelComboBox.SelectedItem as string ?? "";
+            string apiKey = "";
+
+            if (!string.IsNullOrEmpty(pname))
+            {
+                if (_configService.Config.CustomProviders.TryGetValue(pname, out var cp))
+                {
+                    apiKey = cp.ApiKey;
+                    if (string.IsNullOrEmpty(model)) model = cp.SelectedModel;
+                }
+                else if (_configService.Config.Providers.TryGetValue(pname, out var ps))
+                {
+                    apiKey = ps.ApiKey;
+                    if (string.IsNullOrEmpty(model)) model = ps.SelectedModel;
+                }
+                return (pname, model, apiKey);
+            }
+
             var resolved = _aiService.FindBestVisionProvider("", "", "");
             if (resolved != null)
             {
                 return (resolved.Value.providerName, resolved.Value.model, resolved.Value.apiKey);
             }
 
-            string pname = _configService.Config.Providers.Keys.FirstOrDefault() ?? "Gemini";
-            string model = "";
-            string apiKey = "";
-            if (_configService.Config.Providers.TryGetValue(pname, out var ps))
+            pname = _configService.Config.Providers.Keys.FirstOrDefault() ?? "Gemini";
+            if (_configService.Config.Providers.TryGetValue(pname, out var ps2))
             {
-                model = ps.SelectedModel;
-                apiKey = ps.ApiKey;
+                model = ps2.SelectedModel;
+                apiKey = ps2.ApiKey;
             }
             return (pname, model, apiKey);
         }
