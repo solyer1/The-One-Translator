@@ -19,6 +19,8 @@ namespace TheOneTranslator.Models
 
         public Color BackgroundColor { get; set; } = Colors.White;
         public Color TextColor { get; set; } = Colors.Black;
+        public bool HasCustomColors { get; set; } = false;
+        public float CustomFontSizeOffset { get; set; } = 0f;
 
         public double Confidence { get; set; } = 1.0;
 

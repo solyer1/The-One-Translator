@@ -285,6 +285,7 @@ namespace TheOneTranslator.Services
 
         private static void SampleBubbleColors(Bitmap image, MangaTextBubble bubble, bool isMangaMode)
         {
+            if (bubble.HasCustomColors) return;
             try
             {
                 int x1 = (int)(bubble.NormalizedBounds.X * image.Width);
@@ -478,7 +479,8 @@ namespace TheOneTranslator.Services
 
                         if (textRect.Width > 8 && textRect.Height > 8)
                         {
-                            using var font = FindBestFittingFont(g, bubble.TranslatedText, bubble.OriginalText, textRect, isMangaMode, fontSizeOffset);
+                            float bubbleOffset = fontSizeOffset + bubble.CustomFontSizeOffset;
+                            using var font = FindBestFittingFont(g, bubble.TranslatedText, bubble.OriginalText, textRect, isMangaMode, bubbleOffset);
                             using var stringFormat = new StringFormat(StringFormat.GenericTypographic)
                             {
                                 Alignment = StringAlignment.Center,

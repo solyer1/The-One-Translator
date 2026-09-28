@@ -47,6 +47,21 @@ namespace TheOneTranslator.Views
         private bool _isDraggingSplitHandle = false;
         private double _splitRatio = 0.5;
 
+        // Edit Mode & Inpaint Drawing State
+        private bool _isEditMode = false;
+        private string _editorTool = "Select"; // "Select", "Brush", "Line", "AddBubble", "Eyedropper"
+        private MangaTextBubble? _selectedBubble = null;
+        private Color _drawColor = Colors.White;
+        private float _brushThickness = 8f;
+        private bool _isDrawingStroke = false;
+        private Point _strokeStartPoint;
+        private readonly List<System.Drawing.Point> _currentStrokePoints = new();
+        private readonly Stack<Bitmap> _undoBitmaps = new();
+        private bool _isEyedropperForBubble = false;
+        private bool _isAddingBubbleBox = false;
+        private Point _addBubbleStartPt;
+        private bool _isUpdatingUi = false;
+
         private CancellationTokenSource? _activeCts;
 
         private bool _isInitializing = false;
@@ -468,6 +483,20 @@ namespace TheOneTranslator.Views
 
             LensOverlayCanvas.Width = w;
             LensOverlayCanvas.Height = h;
+            EditorDrawingCanvas.Width = w;
+            EditorDrawingCanvas.Height = h;
+            EditorSelectionCanvas.Width = w;
+            EditorSelectionCanvas.Height = h;
+
+            if (_isEditMode)
+            {
+                DeselectBubble();
+                _undoBitmaps.Clear();
+                if (_currentItem.InpaintedBitmap != null)
+                {
+                    SaveUndoSnapshot();
+                }
+            }
 
             // Side by Side
             SideOriginalImage.Source = _currentItem.OriginalSource;
@@ -1062,6 +1091,118 @@ namespace TheOneTranslator.Views
                 CanvasScrollViewer.Cursor = Cursors.SizeAll;
                 CanvasScrollViewer.CaptureMouse();
                 e.Handled = true;
+                return;
+            }
+
+            if (_isEditMode && e.LeftButton == MouseButtonState.Pressed && _currentItem != null && _currentItem.OriginalBitmap != null)
+            {
+                Point imgPt = e.GetPosition(OriginalDisplayImage);
+                int imgW = _currentItem.OriginalBitmap.Width;
+                int imgH = _currentItem.OriginalBitmap.Height;
+
+                if (imgPt.X >= 0 && imgPt.X < imgW && imgPt.Y >= 0 && imgPt.Y < imgH)
+                {
+                    if (_editorTool == "Select")
+                    {
+                        MangaTextBubble? hitBubble = null;
+                        for (int i = _currentItem.Bubbles.Count - 1; i >= 0; i--)
+                        {
+                            var b = _currentItem.Bubbles[i];
+                            var rect = b.GetPixelBounds(imgW, imgH);
+                            if (rect.Contains(imgPt))
+                            {
+                                hitBubble = b;
+                                break;
+                            }
+                        }
+
+                        if (hitBubble != null)
+                        {
+                            SelectBubble(hitBubble);
+                        }
+                        else
+                        {
+                            DeselectBubble();
+                        }
+                        e.Handled = true;
+                        return;
+                    }
+                    else if (_editorTool == "Eyedropper")
+                    {
+                        var bmp = _currentItem.InpaintedBitmap ?? _currentItem.OriginalBitmap;
+                        int px = Math.Clamp((int)imgPt.X, 0, bmp.Width - 1);
+                        int py = Math.Clamp((int)imgPt.Y, 0, bmp.Height - 1);
+                        var sampledGdi = bmp.GetPixel(px, py);
+                        var sampledWpf = Color.FromRgb(sampledGdi.R, sampledGdi.G, sampledGdi.B);
+
+                        if (_isEyedropperForBubble && _selectedBubble != null)
+                        {
+                            SetSelectedBubbleBg(sampledWpf);
+                            ToolSelectBtn.IsChecked = true;
+                            _editorTool = "Select";
+                            CanvasScrollViewer.Cursor = Cursors.Arrow;
+                            StatusMessageLabel.Text = $"Sampled bubble background color: #{sampledWpf.R:X2}{sampledWpf.G:X2}{sampledWpf.B:X2}";
+                        }
+                        else
+                        {
+                            SetDrawColor(sampledWpf);
+                            ToolBrushBtn.IsChecked = true;
+                            _editorTool = "Brush";
+                            CanvasScrollViewer.Cursor = Cursors.Pen;
+                            StatusMessageLabel.Text = $"Sampled brush stroke color: #{sampledWpf.R:X2}{sampledWpf.G:X2}{sampledWpf.B:X2}";
+                        }
+                        e.Handled = true;
+                        return;
+                    }
+                    else if (_editorTool == "Brush")
+                    {
+                        if (_currentItem.InpaintedBitmap == null)
+                        {
+                            _currentItem.InpaintedBitmap = new Bitmap(_currentItem.OriginalBitmap.Width, _currentItem.OriginalBitmap.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                            using var gInit = Graphics.FromImage(_currentItem.InpaintedBitmap);
+                            gInit.DrawImage(_currentItem.OriginalBitmap, 0, 0, _currentItem.OriginalBitmap.Width, _currentItem.OriginalBitmap.Height);
+                        }
+                        SaveUndoSnapshot();
+                        _isDrawingStroke = true;
+                        _currentStrokePoints.Clear();
+                        _currentStrokePoints.Add(new System.Drawing.Point((int)imgPt.X, (int)imgPt.Y));
+
+                        using (var g = Graphics.FromImage(_currentItem.InpaintedBitmap))
+                        {
+                            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            using var brush = new SolidBrush(System.Drawing.Color.FromArgb(_drawColor.A, _drawColor.R, _drawColor.G, _drawColor.B));
+                            g.FillEllipse(brush, (float)imgPt.X - (_brushThickness / 2f), (float)imgPt.Y - (_brushThickness / 2f), _brushThickness, _brushThickness);
+                        }
+                        RefreshInpaintedSource();
+                        CanvasScrollViewer.CaptureMouse();
+                        e.Handled = true;
+                        return;
+                    }
+                    else if (_editorTool == "Line")
+                    {
+                        if (_currentItem.InpaintedBitmap == null)
+                        {
+                            _currentItem.InpaintedBitmap = new Bitmap(_currentItem.OriginalBitmap.Width, _currentItem.OriginalBitmap.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                            using var gInit = Graphics.FromImage(_currentItem.InpaintedBitmap);
+                            gInit.DrawImage(_currentItem.OriginalBitmap, 0, 0, _currentItem.OriginalBitmap.Width, _currentItem.OriginalBitmap.Height);
+                        }
+                        _isDrawingStroke = true;
+                        _strokeStartPoint = imgPt;
+                        EditorDrawingCanvas.Children.Clear();
+                        CanvasScrollViewer.CaptureMouse();
+                        e.Handled = true;
+                        return;
+                    }
+                    else if (_editorTool == "AddBubble")
+                    {
+                        _isAddingBubbleBox = true;
+                        _addBubbleStartPt = imgPt;
+                        EditorDrawingCanvas.Children.Clear();
+                        CanvasScrollViewer.CaptureMouse();
+                        e.Handled = true;
+                        return;
+                    }
+                }
             }
         }
 
@@ -1077,6 +1218,78 @@ namespace TheOneTranslator.Views
                 CanvasScrollViewer.ScrollToHorizontalOffset(CanvasScrollViewer.HorizontalOffset - deltaX);
                 CanvasScrollViewer.ScrollToVerticalOffset(CanvasScrollViewer.VerticalOffset - deltaY);
                 e.Handled = true;
+                return;
+            }
+
+            if (_isEditMode && _currentItem != null && _currentItem.OriginalBitmap != null)
+            {
+                Point cur = e.GetPosition(OriginalDisplayImage);
+
+                if (_isDrawingStroke && _editorTool == "Brush" && _currentItem.InpaintedBitmap != null)
+                {
+                    if (_currentStrokePoints.Count > 0)
+                    {
+                        var last = _currentStrokePoints.Last();
+                        var currPt = new System.Drawing.Point((int)cur.X, (int)cur.Y);
+
+                        using (var g = Graphics.FromImage(_currentItem.InpaintedBitmap))
+                        {
+                            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            using var pen = new System.Drawing.Pen(
+                                System.Drawing.Color.FromArgb(_drawColor.A, _drawColor.R, _drawColor.G, _drawColor.B),
+                                _brushThickness)
+                            {
+                                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                                EndCap = System.Drawing.Drawing2D.LineCap.Round
+                            };
+                            g.DrawLine(pen, last.X, last.Y, currPt.X, currPt.Y);
+                        }
+                        _currentStrokePoints.Add(currPt);
+                        RefreshInpaintedSource();
+                        e.Handled = true;
+                    }
+                }
+                else if (_isDrawingStroke && _editorTool == "Line")
+                {
+                    EditorDrawingCanvas.Children.Clear();
+                    var line = new System.Windows.Shapes.Line
+                    {
+                        X1 = _strokeStartPoint.X,
+                        Y1 = _strokeStartPoint.Y,
+                        X2 = cur.X,
+                        Y2 = cur.Y,
+                        Stroke = new SolidColorBrush(_drawColor),
+                        StrokeThickness = _brushThickness,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round
+                    };
+                    EditorDrawingCanvas.Children.Add(line);
+                    e.Handled = true;
+                }
+                else if (_isAddingBubbleBox && _editorTool == "AddBubble")
+                {
+                    EditorDrawingCanvas.Children.Clear();
+                    double rx = Math.Min(_addBubbleStartPt.X, cur.X);
+                    double ry = Math.Min(_addBubbleStartPt.Y, cur.Y);
+                    double rw = Math.Abs(cur.X - _addBubbleStartPt.X);
+                    double rh = Math.Abs(cur.Y - _addBubbleStartPt.Y);
+
+                    var rect = new System.Windows.Shapes.Rectangle
+                    {
+                        Width = rw,
+                        Height = rh,
+                        Stroke = new SolidColorBrush(Color.FromRgb(0, 240, 255)),
+                        StrokeThickness = 2,
+                        StrokeDashArray = new DoubleCollection { 4, 2 },
+                        Fill = new SolidColorBrush(Color.FromArgb(40, 0, 240, 255)),
+                        RadiusX = 4,
+                        RadiusY = 4
+                    };
+                    Canvas.SetLeft(rect, rx);
+                    Canvas.SetTop(rect, ry);
+                    EditorDrawingCanvas.Children.Add(rect);
+                    e.Handled = true;
+                }
             }
         }
 
@@ -1086,8 +1299,472 @@ namespace TheOneTranslator.Views
             {
                 _isPanning = false;
                 CanvasScrollViewer.ReleaseMouseCapture();
-                CanvasScrollViewer.Cursor = Cursors.Arrow;
+                CanvasScrollViewer.Cursor = _isEditMode ? GetToolCursor(_editorTool) : Cursors.Arrow;
                 e.Handled = true;
+                return;
+            }
+
+            if (_isEditMode)
+            {
+                if (_isDrawingStroke && _editorTool == "Brush")
+                {
+                    _isDrawingStroke = false;
+                    _currentStrokePoints.Clear();
+                    CanvasScrollViewer.ReleaseMouseCapture();
+                    e.Handled = true;
+                }
+                else if (_isDrawingStroke && _editorTool == "Line")
+                {
+                    _isDrawingStroke = false;
+                    CanvasScrollViewer.ReleaseMouseCapture();
+                    EditorDrawingCanvas.Children.Clear();
+
+                    if (_currentItem?.InpaintedBitmap != null)
+                    {
+                        SaveUndoSnapshot();
+                        Point cur = e.GetPosition(OriginalDisplayImage);
+                        using (var g = Graphics.FromImage(_currentItem.InpaintedBitmap))
+                        {
+                            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            using var pen = new System.Drawing.Pen(
+                                System.Drawing.Color.FromArgb(_drawColor.A, _drawColor.R, _drawColor.G, _drawColor.B),
+                                _brushThickness)
+                            {
+                                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                                EndCap = System.Drawing.Drawing2D.LineCap.Round
+                            };
+                            g.DrawLine(pen, (float)_strokeStartPoint.X, (float)_strokeStartPoint.Y, (float)cur.X, (float)cur.Y);
+                        }
+                        RefreshInpaintedSource();
+                    }
+                    e.Handled = true;
+                }
+                else if (_isAddingBubbleBox && _editorTool == "AddBubble")
+                {
+                    _isAddingBubbleBox = false;
+                    CanvasScrollViewer.ReleaseMouseCapture();
+                    EditorDrawingCanvas.Children.Clear();
+
+                    if (_currentItem?.OriginalBitmap != null)
+                    {
+                        int imgW = _currentItem.OriginalBitmap.Width;
+                        int imgH = _currentItem.OriginalBitmap.Height;
+                        Point cur = e.GetPosition(OriginalDisplayImage);
+
+                        double rx = Math.Min(_addBubbleStartPt.X, cur.X);
+                        double ry = Math.Min(_addBubbleStartPt.Y, cur.Y);
+                        double rw = Math.Abs(cur.X - _addBubbleStartPt.X);
+                        double rh = Math.Abs(cur.Y - _addBubbleStartPt.Y);
+
+                        if (rw >= 20 && rh >= 16)
+                        {
+                            var newBubble = new MangaTextBubble
+                            {
+                                NormalizedBounds = new Rect(rx / imgW, ry / imgH, rw / imgW, rh / imgH),
+                                TranslatedText = "New Dialogue",
+                                OriginalText = "",
+                                BubbleType = "speech",
+                                BackgroundColor = Colors.White,
+                                TextColor = Color.FromRgb(15, 15, 20),
+                                HasCustomColors = true
+                            };
+
+                            _currentItem.Bubbles.Add(newBubble);
+                            BubbleCountLabel.Text = $"{_currentItem.Bubbles.Count} Bubbles";
+                            ToolSelectBtn.IsChecked = true;
+                            _editorTool = "Select";
+                            CanvasScrollViewer.Cursor = Cursors.Arrow;
+                            SelectBubble(newBubble);
+                            ReRenderEntirePage();
+                            StatusMessageLabel.Text = "Added new bubble! Edit its text and background in the inspector.";
+                        }
+                    }
+                    e.Handled = true;
+                }
+            }
+        }
+
+        // ===================== EDIT MODE & INPAINT EDITOR =====================
+        private void OnEditModeToggleClicked(object sender, RoutedEventArgs e)
+        {
+            _isEditMode = EditModeToggleBtn.IsChecked == true;
+            EditModeSidebar.Visibility = _isEditMode ? Visibility.Visible : Visibility.Collapsed;
+
+            if (_isEditMode)
+            {
+                if (_isSplitView)
+                {
+                    _isSplitView = false;
+                    SplitSliderToggleBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                    SplitSliderToggleBtn.Foreground = Brushes.White;
+                    UpdateSplitClip();
+                }
+                if (_isSideBySide)
+                {
+                    _isSideBySide = false;
+                    SideBySideBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
+                    SideBySideBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
+                    SideBySideContainer.Visibility = Visibility.Collapsed;
+                    CanvasScrollViewer.Visibility = Visibility.Visible;
+                }
+
+                LensOverlayCanvas.IsHitTestVisible = false;
+
+                if (_currentItem != null)
+                {
+                    if (_currentItem.InpaintedBitmap == null && _currentItem.OriginalBitmap != null)
+                    {
+                        _currentItem.InpaintedBitmap = new Bitmap(_currentItem.OriginalBitmap.Width, _currentItem.OriginalBitmap.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        using var gInit = Graphics.FromImage(_currentItem.InpaintedBitmap);
+                        gInit.DrawImage(_currentItem.OriginalBitmap, 0, 0, _currentItem.OriginalBitmap.Width, _currentItem.OriginalBitmap.Height);
+                        RefreshInpaintedSource();
+                    }
+                    _undoBitmaps.Clear();
+                    SaveUndoSnapshot();
+                }
+
+                OnToolChanged(this, new RoutedEventArgs());
+                StatusMessageLabel.Text = "Edit Mode Active: Select speech bubbles to customize text/color, or use Brush/Line to edit artwork.";
+            }
+            else
+            {
+                DeselectBubble();
+                LensOverlayCanvas.IsHitTestVisible = true;
+                CanvasScrollViewer.Cursor = Cursors.Arrow;
+                EditorDrawingCanvas.Children.Clear();
+                EditorSelectionCanvas.Children.Clear();
+                StatusMessageLabel.Text = "Exited Edit Mode.";
+            }
+        }
+
+        private void OnCloseEditModeClicked(object sender, RoutedEventArgs e)
+        {
+            EditModeToggleBtn.IsChecked = false;
+            OnEditModeToggleClicked(sender, e);
+        }
+
+        private void OnToolChanged(object sender, RoutedEventArgs e)
+        {
+            if (!_isEditMode || CanvasScrollViewer == null) return;
+
+            if (ToolSelectBtn?.IsChecked == true)
+            {
+                _editorTool = "Select";
+                CanvasScrollViewer.Cursor = Cursors.Arrow;
+                StatusMessageLabel.Text = "Select Tool: Click any speech bubble on the page to customize it.";
+            }
+            else if (ToolBrushBtn?.IsChecked == true)
+            {
+                _editorTool = "Brush";
+                CanvasScrollViewer.Cursor = Cursors.Pen;
+                StatusMessageLabel.Text = $"Brush Tool ({_brushThickness}px): Paint directly on image to erase unwanted text or redraw contours.";
+            }
+            else if (ToolLineBtn?.IsChecked == true)
+            {
+                _editorTool = "Line";
+                CanvasScrollViewer.Cursor = Cursors.Cross;
+                StatusMessageLabel.Text = $"Line Tool ({_brushThickness}px): Click and drag to draw straight lines (panel borders, divider lines).";
+            }
+            else if (ToolAddBubbleBtn?.IsChecked == true)
+            {
+                _editorTool = "AddBubble";
+                CanvasScrollViewer.Cursor = Cursors.Cross;
+                StatusMessageLabel.Text = "Add Bubble Tool: Click and drag a box across the image to create a new speech bubble.";
+            }
+
+            EditorDrawingCanvas?.Children.Clear();
+        }
+
+        private Cursor GetToolCursor(string tool)
+        {
+            return tool switch
+            {
+                "Brush" => Cursors.Pen,
+                "Line" => Cursors.Cross,
+                "AddBubble" => Cursors.Cross,
+                "Eyedropper" => Cursors.Cross,
+                _ => Cursors.Arrow
+            };
+        }
+
+        private void SelectBubble(MangaTextBubble bubble)
+        {
+            _selectedBubble = bubble;
+            _isUpdatingUi = true;
+            try
+            {
+                NoBubbleSelectedLabel.Visibility = Visibility.Collapsed;
+                ActiveBubbleControls.Visibility = Visibility.Visible;
+
+                BubbleTextEditBox.Text = bubble.TranslatedText ?? "";
+                BubbleOriginalTextLabel.Text = string.IsNullOrWhiteSpace(bubble.OriginalText) ? "(No original text)" : bubble.OriginalText;
+
+                BubbleBgSwatch.Background = new SolidColorBrush(bubble.BackgroundColor);
+                BubbleBgHexBox.Text = $"#{bubble.BackgroundColor.R:X2}{bubble.BackgroundColor.G:X2}{bubble.BackgroundColor.B:X2}";
+                BubbleFontSizeLabel.Text = $"{bubble.CustomFontSizeOffset:+0.0;-0.0;0}";
+            }
+            finally
+            {
+                _isUpdatingUi = false;
+            }
+
+            UpdateBubbleSelectionBox();
+            StatusMessageLabel.Text = $"Selected bubble: \"{bubble.TranslatedText}\"";
+        }
+
+        private void DeselectBubble()
+        {
+            _selectedBubble = null;
+            NoBubbleSelectedLabel.Visibility = Visibility.Visible;
+            ActiveBubbleControls.Visibility = Visibility.Collapsed;
+            EditorSelectionCanvas.Children.Clear();
+        }
+
+        private void UpdateBubbleSelectionBox()
+        {
+            EditorSelectionCanvas.Children.Clear();
+            if (_selectedBubble == null || _currentItem == null || _currentItem.OriginalBitmap == null) return;
+
+            int imgW = _currentItem.OriginalBitmap.Width;
+            int imgH = _currentItem.OriginalBitmap.Height;
+            var rect = _selectedBubble.GetPixelBounds(imgW, imgH);
+
+            double pad = 4;
+            double bx = Math.Max(0, rect.X - pad);
+            double by = Math.Max(0, rect.Y - pad);
+            double bw = Math.Min(imgW - bx, rect.Width + (pad * 2));
+            double bh = Math.Min(imgH - by, rect.Height + (pad * 2));
+
+            var selBox = new System.Windows.Shapes.Rectangle
+            {
+                Width = bw,
+                Height = bh,
+                Stroke = new SolidColorBrush(Color.FromRgb(0, 240, 255)),
+                StrokeThickness = 2,
+                StrokeDashArray = new DoubleCollection { 3, 2 },
+                Fill = new SolidColorBrush(Color.FromArgb(25, 0, 240, 255)),
+                RadiusX = 4,
+                RadiusY = 4
+            };
+            Canvas.SetLeft(selBox, bx);
+            Canvas.SetTop(selBox, by);
+            EditorSelectionCanvas.Children.Add(selBox);
+
+            double markerSize = 6;
+            Point[] corners = new[]
+            {
+                new Point(bx - markerSize / 2, by - markerSize / 2),
+                new Point(bx + bw - markerSize / 2, by - markerSize / 2),
+                new Point(bx - markerSize / 2, by + bh - markerSize / 2),
+                new Point(bx + bw - markerSize / 2, by + bh - markerSize / 2)
+            };
+
+            foreach (var pt in corners)
+            {
+                var marker = new System.Windows.Shapes.Rectangle
+                {
+                    Width = markerSize,
+                    Height = markerSize,
+                    Fill = new SolidColorBrush(Color.FromRgb(0, 240, 255)),
+                    Stroke = new SolidColorBrush(Color.FromRgb(10, 10, 20)),
+                    StrokeThickness = 1
+                };
+                Canvas.SetLeft(marker, pt.X);
+                Canvas.SetTop(marker, pt.Y);
+                EditorSelectionCanvas.Children.Add(marker);
+            }
+        }
+
+        private void OnBubbleTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_selectedBubble == null || _isUpdatingUi) return;
+            _selectedBubble.TranslatedText = BubbleTextEditBox.Text;
+        }
+
+        private void OnSetBubbleBgWhite(object sender, RoutedEventArgs e) => SetSelectedBubbleBg(Colors.White);
+        private void OnSetBubbleBgBlack(object sender, RoutedEventArgs e) => SetSelectedBubbleBg(Color.FromRgb(10, 10, 20));
+        private void OnSetBubbleBgSlate(object sender, RoutedEventArgs e) => SetSelectedBubbleBg(Color.FromRgb(34, 51, 72));
+        private void OnSetBubbleBgPaper(object sender, RoutedEventArgs e) => SetSelectedBubbleBg(Color.FromRgb(245, 239, 224));
+
+        private void SetSelectedBubbleBg(Color color)
+        {
+            if (_selectedBubble == null) return;
+            _selectedBubble.BackgroundColor = color;
+            _selectedBubble.HasCustomColors = true;
+            BubbleBgSwatch.Background = new SolidColorBrush(color);
+            BubbleBgHexBox.Text = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+            ReRenderEntirePage();
+        }
+
+        private void OnApplyBubbleBgHex(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string hex = BubbleBgHexBox.Text.Trim();
+                if (!hex.StartsWith("#")) hex = "#" + hex;
+                var c = (Color)ColorConverter.ConvertFromString(hex);
+                SetSelectedBubbleBg(c);
+            }
+            catch
+            {
+                StatusMessageLabel.Text = "Invalid bubble hex color format. E.g. #FFFFFF or #0A0A14";
+            }
+        }
+
+        private void OnSetBubbleTextBlack(object sender, RoutedEventArgs e) => SetSelectedBubbleText(Color.FromRgb(15, 15, 20));
+        private void OnSetBubbleTextWhite(object sender, RoutedEventArgs e) => SetSelectedBubbleText(Colors.White);
+
+        private void SetSelectedBubbleText(Color color)
+        {
+            if (_selectedBubble == null) return;
+            _selectedBubble.TextColor = color;
+            _selectedBubble.HasCustomColors = true;
+            ReRenderEntirePage();
+        }
+
+        private void OnBubbleFontDownClicked(object sender, RoutedEventArgs e)
+        {
+            if (_selectedBubble == null) return;
+            _selectedBubble.CustomFontSizeOffset = Math.Max(-12f, _selectedBubble.CustomFontSizeOffset - 1f);
+            BubbleFontSizeLabel.Text = $"{_selectedBubble.CustomFontSizeOffset:+0.0;-0.0;0}";
+            ReRenderEntirePage();
+        }
+
+        private void OnBubbleFontUpClicked(object sender, RoutedEventArgs e)
+        {
+            if (_selectedBubble == null) return;
+            _selectedBubble.CustomFontSizeOffset = Math.Min(24f, _selectedBubble.CustomFontSizeOffset + 1f);
+            BubbleFontSizeLabel.Text = $"{_selectedBubble.CustomFontSizeOffset:+0.0;-0.0;0}";
+            ReRenderEntirePage();
+        }
+
+        private void OnApplyBubbleChangesClicked(object sender, RoutedEventArgs e)
+        {
+            ReRenderEntirePage();
+        }
+
+        private void OnDeleteBubbleClicked(object sender, RoutedEventArgs e)
+        {
+            if (_selectedBubble == null || _currentItem == null) return;
+            _currentItem.Bubbles.Remove(_selectedBubble);
+            BubbleCountLabel.Text = $"{_currentItem.Bubbles.Count} Bubbles";
+            DeselectBubble();
+            ReRenderEntirePage();
+            StatusMessageLabel.Text = "Deleted speech bubble.";
+        }
+
+        private void OnPickEyedropperBg(object sender, RoutedEventArgs e)
+        {
+            _editorTool = "Eyedropper";
+            _isEyedropperForBubble = true;
+            CanvasScrollViewer.Cursor = Cursors.Cross;
+            StatusMessageLabel.Text = "Eyedropper: Click anywhere on the image to sample bubble background color.";
+        }
+
+        private void OnPickEyedropperDraw(object sender, RoutedEventArgs e)
+        {
+            _editorTool = "Eyedropper";
+            _isEyedropperForBubble = false;
+            CanvasScrollViewer.Cursor = Cursors.Cross;
+            StatusMessageLabel.Text = "Eyedropper: Click anywhere on the image to sample brush color.";
+        }
+
+        private void OnSetDrawWhite(object sender, RoutedEventArgs e) => SetDrawColor(Colors.White);
+        private void OnSetDrawBlack(object sender, RoutedEventArgs e) => SetDrawColor(Color.FromRgb(10, 10, 20));
+        private void OnSetDrawSlate(object sender, RoutedEventArgs e) => SetDrawColor(Color.FromRgb(34, 51, 72));
+
+        private void SetDrawColor(Color c)
+        {
+            _drawColor = c;
+            DrawColorSwatch.Background = new SolidColorBrush(_drawColor);
+            DrawColorHexBox.Text = $"#{_drawColor.R:X2}{_drawColor.G:X2}{_drawColor.B:X2}";
+        }
+
+        private void OnApplyDrawHex(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string hex = DrawColorHexBox.Text.Trim();
+                if (!hex.StartsWith("#")) hex = "#" + hex;
+                var c = (Color)ColorConverter.ConvertFromString(hex);
+                SetDrawColor(c);
+            }
+            catch
+            {
+                StatusMessageLabel.Text = "Invalid draw hex color format. E.g. #FFFFFF";
+            }
+        }
+
+        private void OnSetBrushSize(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.Tag != null)
+            {
+                if (float.TryParse(fe.Tag.ToString(), out float sz))
+                {
+                    _brushThickness = sz;
+                    StatusMessageLabel.Text = $"Brush / Line thickness set to {_brushThickness}px";
+                }
+            }
+        }
+
+        private void SaveUndoSnapshot()
+        {
+            if (_currentItem?.InpaintedBitmap == null) return;
+            _undoBitmaps.Push((Bitmap)_currentItem.InpaintedBitmap.Clone());
+            if (_undoBitmaps.Count > 30)
+            {
+                var list = _undoBitmaps.ToList();
+                var oldest = list.Last();
+                oldest.Dispose();
+                _undoBitmaps.Clear();
+                for (int i = list.Count - 2; i >= 0; i--)
+                {
+                    _undoBitmaps.Push(list[i]);
+                }
+            }
+            UndoStrokeBtn.IsEnabled = _undoBitmaps.Count > 0;
+        }
+
+        private void OnUndoStrokeClicked(object sender, RoutedEventArgs e)
+        {
+            if (_undoBitmaps.Count == 0 || _currentItem == null) return;
+
+            var prev = _undoBitmaps.Pop();
+            _currentItem.InpaintedBitmap?.Dispose();
+            _currentItem.InpaintedBitmap = prev;
+            RefreshInpaintedSource();
+            UndoStrokeBtn.IsEnabled = _undoBitmaps.Count > 0;
+            StatusMessageLabel.Text = "Undid last drawing stroke / edit.";
+        }
+
+        private void OnClearStrokesClicked(object sender, RoutedEventArgs e)
+        {
+            if (_currentItem == null || _currentItem.OriginalBitmap == null) return;
+            ReRenderEntirePage();
+            StatusMessageLabel.Text = "Reset drawing strokes to clean dialogue inpaint.";
+        }
+
+        private void OnReInpaintPageClicked(object sender, RoutedEventArgs e)
+        {
+            ReRenderEntirePage();
+        }
+
+        private void ReRenderEntirePage()
+        {
+            if (_currentItem == null || _currentItem.OriginalBitmap == null) return;
+            SaveUndoSnapshot();
+            ReInpaintAndRefresh();
+            StatusMessageLabel.Text = "Dialogue and speech bubbles cleanly re-rendered.";
+        }
+
+        private void RefreshInpaintedSource()
+        {
+            if (_currentItem == null || _currentItem.InpaintedBitmap == null) return;
+            _currentItem.InpaintedSource = ImageLensService.BitmapToBitmapSource(_currentItem.InpaintedBitmap);
+            InpaintedDisplayImage.Source = _currentItem.InpaintedSource;
+            if (SideTranslatedImage != null)
+            {
+                SideTranslatedImage.Source = _currentItem.InpaintedSource;
             }
         }
 
@@ -1201,6 +1878,10 @@ namespace TheOneTranslator.Views
             base.OnClosed(e);
             _activeCts?.Cancel();
             _activeCts?.Dispose();
+            while (_undoBitmaps.Count > 0)
+            {
+                try { _undoBitmaps.Pop().Dispose(); } catch { }
+            }
             foreach (var item in _queue)
             {
                 item.Dispose();
