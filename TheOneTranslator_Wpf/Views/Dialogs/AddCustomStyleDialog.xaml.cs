@@ -18,7 +18,7 @@ namespace TheOneTranslator.Views.Dialogs
 
         private static readonly string[] StyleTypes = new[]
         {
-            "particles", "waves", "grid", "gradient_mesh", "vaporwave", "aurora_borealis", "solid", "solid_gradient"
+            "rainy_forest", "stormy_night", "cyberpunk_tokyo", "particles", "waves", "grid", "gradient_mesh", "vaporwave", "aurora_borealis", "solid", "solid_gradient"
         };
 
         public AddCustomStyleDialog()
@@ -39,6 +39,31 @@ namespace TheOneTranslator.Views.Dialogs
 
             switch (t)
             {
+                case "rainy_forest":
+                    AddDynamicColorRow("sky_color", "Forest Canopy / Sky Tint", "#051C12");
+                    AddDynamicColorRow("tree_color", "Ancient Tree & Pine Foliage", "#0B3322");
+                    AddDynamicColorRow("trunk_color", "Tree Trunks & Branches", "#182C22");
+                    AddDynamicColorRow("firefly_color", "Bioluminescent Firefly Glow", "#34D399");
+                    AddDynamicColorRow("rain_color", "Rain Streaks & Droplets", "#70C0A0");
+                    break;
+
+                case "stormy_night":
+                    AddDynamicColorRow("wood_color", "Cozy Window Frame & Sill Wood", "#2B1810");
+                    AddDynamicColorRow("candle_color", "Candle Flame & Room Warmth Glow", "#FFA500");
+                    AddDynamicColorRow("storm_sky", "Outside Storm Sky & Clouds", "#080A18");
+                    AddDynamicColorRow("lightning_color", "Lightning Bolt & Flash Tint", "#D0E8FF");
+                    AddDynamicColorRow("curtain_color", "Cozy Window Curtains / Drapes", "#1E1428");
+                    AddDynamicColorRow("rain_color", "Outside Rain & Window Drops", "#80A0C0");
+                    break;
+
+                case "cyberpunk_tokyo":
+                    AddDynamicColorRow("skyline_color", "Skyscrapers & Skyline", "#080A18");
+                    AddDynamicColorRow("neon_pink", "Primary Neon Signs (Hot Pink)", "#FF007F");
+                    AddDynamicColorRow("neon_cyan", "Secondary Neon Signs (Cyan)", "#00F0FF");
+                    AddDynamicColorRow("rain_color", "Neon Rain Streaks", "#F43F5E");
+                    AddDynamicColorRow("street_color", "Wet Street Puddle Reflection", "#8B5CF6");
+                    break;
+
                 case "vaporwave":
                     AddDynamicColorRow("grid_color", "Grid Color 1 (Magenta)", "#FF00FF");
                     AddDynamicColorRow("grid_color2", "Grid Color 2 (Cyan)", "#00FFFF");

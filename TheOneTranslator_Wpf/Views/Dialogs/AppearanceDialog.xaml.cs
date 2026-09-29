@@ -313,7 +313,12 @@ namespace TheOneTranslator.Views.Dialogs
                 _configService.Config.Theme.BackgroundPreset = preset;
                 if (AutoAdaptThemeColorsCheckBox.IsChecked == true)
                 {
-                    ThemePaletteHelper.ApplyPresetPalette(_configService.Config.Theme, preset);
+                    string lookupKey = preset;
+                    if (_configService.Config.CustomPresets.TryGetValue(preset, out var cDef) && cDef.TryGetValue("type", out var tObj) && tObj != null)
+                    {
+                        lookupKey = tObj.ToString() ?? preset;
+                    }
+                    ThemePaletteHelper.ApplyPresetPalette(_configService.Config.Theme, lookupKey);
                     LoadColorSettingsIntoUi();
                 }
                 _configService.SaveConfig();

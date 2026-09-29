@@ -431,6 +431,15 @@ namespace TheOneTranslator.Controls
                 string cType = customDef.TryGetValue("type", out var tObj) ? tObj?.ToString() ?? "particles" : "particles";
                 switch (cType)
                 {
+                    case "rainy_forest":
+                        DrawRainyForest(dc, w, h, customDef);
+                        return;
+                    case "stormy_night":
+                        DrawStormyNight(dc, w, h, customDef);
+                        return;
+                    case "cyberpunk_tokyo":
+                        DrawCyberpunkTokyoRain(dc, w, h, customDef);
+                        return;
                     case "vaporwave":
                         DrawVaporwave(dc, w, h);
                         return;
@@ -1837,48 +1846,100 @@ namespace TheOneTranslator.Controls
         }
 
         // ===================== NEW BACKGROUND 1: RAINY FOREST =====================
-        private void DrawRainyForest(DrawingContext dc, double w, double h)
+        private void DrawRainyForest(DrawingContext dc, double w, double h, Dictionary<string, object>? custom = null)
         {
+            Color skyCol = custom != null ? GetColorOrFallback(custom, "sky_color", "#04140D") : Color.FromRgb(3, 16, 11);
+            Color treeCol = custom != null ? GetColorOrFallback(custom, "tree_color", "#08291B") : Color.FromRgb(7, 34, 23);
+            Color trunkCol = custom != null ? GetColorOrFallback(custom, "trunk_color", "#15261C") : Color.FromRgb(16, 28, 20);
+            Color fireflyCol = custom != null ? GetColorOrFallback(custom, "firefly_color", "#34D399") : Color.FromRgb(52, 211, 153);
+            Color rainCol = custom != null ? GetColorOrFallback(custom, "rain_color", "#70C0A0") : Color.FromRgb(167, 243, 208);
+
             // 1. Lush deep misty forest canopy background gradient
             var forestSky = new LinearGradientBrush(
                 new GradientStopCollection
                 {
-                    new GradientStop(Color.FromRgb(2, 10, 7), 0.0),
-                    new GradientStop(Color.FromRgb(6, 24, 17), 0.40),
-                    new GradientStop(Color.FromRgb(10, 38, 27), 0.75),
-                    new GradientStop(Color.FromRgb(4, 16, 12), 1.0)
+                    new GradientStop(Color.FromRgb(2, 8, 5), 0.0),
+                    new GradientStop(skyCol, 0.35),
+                    new GradientStop(Color.FromArgb(255, (byte)Math.Min(255, skyCol.R + 6), (byte)Math.Min(255, skyCol.G + 14), (byte)Math.Min(255, skyCol.B + 10)), 0.70),
+                    new GradientStop(Color.FromRgb(3, 12, 8), 1.0)
                 },
                 new Point(0, 0), new Point(0, 1));
             forestSky.Freeze();
             dc.DrawRectangle(forestSky, null, new Rect(0, 0, w, h));
 
-            // 2. Distant mountain / pine ridges in atmospheric green fog
-            DrawForestMountains(dc, w, h);
+            // 2. Soft atmospheric forest light shafts (godrays filtering down through mist)
+            DrawForestLightShafts(dc, w, h);
 
-            // 3. Dense pine tree silhouettes
-            DrawPineTrees(dc, w, h);
+            // 3. Distant mountain ridges & far pine silhouettes in emerald haze
+            DrawForestMountains(dc, w, h);
 
             // 4. Drifting rolling mist bands
             DrawForestMist(dc, w, h);
 
-            // 5. Bioluminescent floating fireflies / forest spores
-            DrawForestFireflies(dc, w, h);
+            // 5. Prominent standing pine / fir trees across the landscape (midground depth)
+            DrawProminentPineTrees(dc, w, h, treeCol, trunkCol);
 
-            // 6. Angled wind-blown rain streaks & ground ripples
-            DrawRainStreaks(dc, w, h, windAngle: -0.06, speedMin: 14.0, speedMax: 22.0, rainColor: Color.FromRgb(167, 243, 208));
+            // 6. Giant ancient framing trees with spreading branches & hanging moss (foreground)
+            DrawAncientFramingTrees(dc, w, h, trunkCol, treeCol);
+
+            // 7. Forest floor with moss mounds, fern fronds, and ground puddles
+            DrawForestFloor(dc, w, h, treeCol, trunkCol);
+
+            // 8. Angled wind-blown rain streaks & ground ripples
+            DrawRainStreaks(dc, w, h, windAngle: -0.07, speedMin: 14.0, speedMax: 22.0, rainColor: rainCol);
+
+            // 9. Bioluminescent floating fireflies / forest sprites
+            DrawForestFireflies(dc, w, h, fireflyCol);
+        }
+
+        private void DrawForestLightShafts(DrawingContext dc, double w, double h)
+        {
+            // Soft angled sunbeams breaking through canopy mist
+            double sway = Math.Sin(_animationTime * 0.4) * 15.0;
+            var rayBrush = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(18, 52, 211, 153), 0.0),
+                    new GradientStop(Color.FromArgb(8, 16, 185, 129), 0.5),
+                    new GradientStop(Color.FromArgb(0, 16, 185, 129), 1.0)
+                },
+                new Point(0.15, 0.0), new Point(0.45, 1.0));
+            rayBrush.Freeze();
+
+            var rayGeo = new StreamGeometry();
+            using (var ctx = rayGeo.Open())
+            {
+                ctx.BeginFigure(new Point(w * 0.08 + sway, 0), true, true);
+                ctx.LineTo(new Point(w * 0.22 + sway, 0), true, false);
+                ctx.LineTo(new Point(w * 0.55 + sway, h), true, false);
+                ctx.LineTo(new Point(w * 0.35 + sway, h), true, false);
+            }
+            rayGeo.Freeze();
+            dc.DrawGeometry(rayBrush, null, rayGeo);
+
+            var rayGeo2 = new StreamGeometry();
+            using (var ctx = rayGeo2.Open())
+            {
+                ctx.BeginFigure(new Point(w * 0.45 - sway * 0.5, 0), true, true);
+                ctx.LineTo(new Point(w * 0.58 - sway * 0.5, 0), true, false);
+                ctx.LineTo(new Point(w * 0.88 - sway * 0.5, h), true, false);
+                ctx.LineTo(new Point(w * 0.72 - sway * 0.5, h), true, false);
+            }
+            rayGeo2.Freeze();
+            dc.DrawGeometry(rayBrush, null, rayGeo2);
         }
 
         private void DrawForestMountains(DrawingContext dc, double w, double h)
         {
-            double horizon = h * 0.72;
+            double horizon = h * 0.65;
             var geo = new StreamGeometry();
             using (var ctx = geo.Open())
             {
                 ctx.BeginFigure(new Point(0, h), true, true);
                 ctx.LineTo(new Point(0, horizon), true, false);
 
-                double[] peaks = { 0.1, 0.25, 0.45, 0.65, 0.85, 1.0 };
-                double[] heights = { 40, 75, 55, 90, 60, 45 };
+                double[] peaks = { 0.12, 0.26, 0.42, 0.60, 0.76, 0.92, 1.0 };
+                double[] heights = { 45, 75, 55, 95, 65, 80, 50 };
 
                 for (int i = 0; i < peaks.Length; i++)
                 {
@@ -1889,51 +1950,242 @@ namespace TheOneTranslator.Controls
                 ctx.LineTo(new Point(w, h), true, false);
             }
             geo.Freeze();
-            var brush = new LinearGradientBrush(Color.FromArgb(160, 8, 32, 23), Color.FromArgb(240, 4, 16, 11), new Point(0, 0), new Point(0, 1));
+            var brush = new LinearGradientBrush(Color.FromArgb(130, 6, 26, 18), Color.FromArgb(220, 3, 14, 9), new Point(0, 0), new Point(0, 1));
             brush.Freeze();
             dc.DrawGeometry(brush, null, geo);
+
+            // Far pine silhouettes atop mountain ridges
+            var farPineBrush = new SolidColorBrush(Color.FromArgb(160, 4, 18, 12));
+            farPineBrush.Freeze();
+            for (double x = 10; x < w; x += 22)
+            {
+                double seed = Math.Sin(x * 15.34) * 43758.5453;
+                double pH = 20 + Math.Abs(seed % 30);
+                double pW = 8 + Math.Abs(seed % 6);
+                double pY = horizon - 20 - Math.Abs(seed % 45);
+
+                var pGeo = new StreamGeometry();
+                using (var pCtx = pGeo.Open())
+                {
+                    pCtx.BeginFigure(new Point(x, pY - pH), true, true);
+                    pCtx.LineTo(new Point(x + pW, pY), true, false);
+                    pCtx.LineTo(new Point(x - pW, pY), true, false);
+                }
+                pGeo.Freeze();
+                dc.DrawGeometry(farPineBrush, null, pGeo);
+            }
         }
 
-        private void DrawPineTrees(DrawingContext dc, double w, double h)
+        private void DrawProminentPineTrees(DrawingContext dc, double w, double h, Color foliageCol, Color trunkCol)
         {
-            double baseLine = h * 0.94;
-            var treeBrush = new SolidColorBrush(Color.FromRgb(3, 14, 9));
-            treeBrush.Freeze();
+            // Draw majestic, tiered evergreen trees standing tall across the scene
+            // Visible high into the central viewport
+            var trunkBrush = new SolidColorBrush(trunkCol);
+            trunkBrush.Freeze();
+            var needleBackBrush = new SolidColorBrush(foliageCol);
+            needleBackBrush.Freeze();
+            var needleFrontBrush = new SolidColorBrush(Color.FromRgb((byte)Math.Min(255, foliageCol.R + 8), (byte)Math.Min(255, foliageCol.G + 18), (byte)Math.Min(255, foliageCol.B + 12)));
+            needleFrontBrush.Freeze();
 
-            double step = 38.0;
-            for (double x = 0; x <= w + step; x += step)
+            // Tree specifications: (X-Ratio, Height, Width, Tiers)
+            (double xRatio, double treeH, double treeW, int tiers)[] pineConfigs = {
+                (0.18, h * 0.62, 55, 6),
+                (0.32, h * 0.48, 42, 5),
+                (0.48, h * 0.55, 48, 6),
+                (0.66, h * 0.68, 62, 7),
+                (0.82, h * 0.52, 45, 5),
+                (0.94, h * 0.58, 50, 6)
+            };
+
+            double groundLine = h * 0.92;
+
+            foreach (var cfg in pineConfigs)
             {
-                double seed = Math.Sin(x * 12.9898) * 43758.5453;
-                double randH = 45 + Math.Abs(seed % 55);
-                double treeW = 16 + Math.Abs(seed % 12);
-                double treeTop = baseLine - randH;
+                double rootX = w * cfg.xRatio;
+                double treeTop = groundLine - cfg.treeH;
+                double sway = Math.Sin(_animationTime * 1.5 + cfg.xRatio * 10.0) * 4.0;
 
-                var geo = new StreamGeometry();
-                using (var ctx = geo.Open())
+                // 1. Trunk
+                double tW = cfg.treeW * 0.16;
+                var trunkGeo = new StreamGeometry();
+                using (var tCtx = trunkGeo.Open())
                 {
-                    ctx.BeginFigure(new Point(x, treeTop), true, true);
-                    ctx.LineTo(new Point(x + treeW, baseLine), true, false);
-                    ctx.LineTo(new Point(x - treeW, baseLine), true, false);
+                    tCtx.BeginFigure(new Point(rootX - tW * 0.7, treeTop + cfg.treeH * 0.35), true, true);
+                    tCtx.LineTo(new Point(rootX + tW * 0.7, treeTop + cfg.treeH * 0.35), true, false);
+                    tCtx.LineTo(new Point(rootX + tW, groundLine), true, false);
+                    tCtx.LineTo(new Point(rootX - tW, groundLine), true, false);
                 }
-                geo.Freeze();
-                dc.DrawGeometry(treeBrush, null, geo);
+                trunkGeo.Freeze();
+                dc.DrawGeometry(trunkBrush, null, trunkGeo);
+
+                // 2. Tiered needle boughs (from top to bottom)
+                double tierStep = (cfg.treeH * 0.85) / cfg.tiers;
+                for (int t = 0; t < cfg.tiers; t++)
+                {
+                    double tierProgress = (double)t / cfg.tiers;
+                    double currentTop = treeTop + t * tierStep * 0.75;
+                    double currentBottom = currentTop + tierStep * 1.35;
+                    double currentHalfW = (cfg.treeW * 0.28) + (tierProgress * cfg.treeW * 0.72);
+                    double tierSway = sway * (1.0 - tierProgress * 0.6);
+
+                    // Tier triangle with serrated/sloped needle fronds
+                    var tierGeo = new StreamGeometry();
+                    using (var bCtx = tierGeo.Open())
+                    {
+                        bCtx.BeginFigure(new Point(rootX + tierSway, currentTop), true, true);
+                        bCtx.LineTo(new Point(rootX + currentHalfW + tierSway, currentBottom), true, false);
+                        // Bottom drooping center
+                        bCtx.LineTo(new Point(rootX + tierSway, currentBottom - tierStep * 0.25), true, false);
+                        bCtx.LineTo(new Point(rootX - currentHalfW + tierSway, currentBottom), true, false);
+                    }
+                    tierGeo.Freeze();
+                    dc.DrawGeometry(t % 2 == 0 ? needleBackBrush : needleFrontBrush, null, tierGeo);
+                }
+            }
+        }
+
+        private void DrawAncientFramingTrees(DrawingContext dc, double w, double h, Color trunkCol, Color foliageCol)
+        {
+            var trunkBrush = new SolidColorBrush(Color.FromRgb(12, 22, 16));
+            trunkBrush.Freeze();
+            var barkHighlight = new Pen(new SolidColorBrush(Color.FromArgb(90, 40, 95, 65)), 2.5);
+            barkHighlight.Freeze();
+            var foliageBrush = new SolidColorBrush(Color.FromRgb(8, 38, 26));
+            foliageBrush.Freeze();
+            var mossPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 52, 211, 153)), 1.5);
+            mossPen.Freeze();
+
+            double sway = Math.Sin(_animationTime * 1.2) * 5.0;
+
+            // ==================== LEFT ANCIENT TREE & OVERHANGING BOUGHS ====================
+            var leftTrunkGeo = new StreamGeometry();
+            using (var ctx = leftTrunkGeo.Open())
+            {
+                ctx.BeginFigure(new Point(0, h), true, true);
+                ctx.LineTo(new Point(0, 0), true, false);
+                ctx.BezierTo(new Point(50, 20), new Point(120, 60), new Point(180, 110), true, false);
+                // Lower edge of arched canopy branch
+                ctx.BezierTo(new Point(130, 140), new Point(70, 160), new Point(60, h * 0.45), true, false);
+                // Gnarled root base expanding outwards
+                ctx.BezierTo(new Point(75, h * 0.70), new Point(110, h * 0.88), new Point(140, h), true, false);
+            }
+            leftTrunkGeo.Freeze();
+            dc.DrawGeometry(trunkBrush, null, leftTrunkGeo);
+
+            // Bark highlight curve along left trunk edge
+            var leftBarkGeo = new StreamGeometry();
+            using (var bCtx = leftBarkGeo.Open())
+            {
+                bCtx.BeginFigure(new Point(55, h * 0.45), false, false);
+                bCtx.BezierTo(new Point(70, h * 0.70), new Point(105, h * 0.88), new Point(135, h), true, false);
+            }
+            leftBarkGeo.Freeze();
+            dc.DrawGeometry(null, barkHighlight, leftBarkGeo);
+
+            // Left Overarching Canopy Foliage Clustered on branches
+            double[] leftLeafX = { 60, 110, 160, 210, 260 };
+            double[] leftLeafY = { 50, 75, 95, 120, 140 };
+            for (int i = 0; i < leftLeafX.Length; i++)
+            {
+                double lx = leftLeafX[i] + sway * 0.4;
+                double ly = leftLeafY[i] + Math.Sin(_animationTime * 1.5 + i) * 3.0;
+                dc.DrawEllipse(foliageBrush, null, new Point(lx, ly), 45, 26);
+
+                // Hanging moss / vines dangling down from foliage
+                var vinePen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(110 + i * 15), 34, 197, 94)), 1.2);
+                vinePen.Freeze();
+                double vineLen = 30 + (i % 3) * 22;
+                double vineSway = Math.Sin(_animationTime * 1.8 + i) * 6.0;
+                dc.DrawLine(vinePen, new Point(lx, ly + 15), new Point(lx + vineSway, ly + 15 + vineLen));
+            }
+
+            // ==================== RIGHT ANCIENT TREE & OVERHANGING CANOPY ====================
+            var rightTrunkGeo = new StreamGeometry();
+            using (var ctx = rightTrunkGeo.Open())
+            {
+                ctx.BeginFigure(new Point(w, h), true, true);
+                ctx.LineTo(new Point(w, 0), true, false);
+                ctx.BezierTo(new Point(w - 40, 25), new Point(w - 110, 70), new Point(w - 170, 120), true, false);
+                ctx.BezierTo(new Point(w - 120, 150), new Point(w - 60, 170), new Point(w - 55, h * 0.48), true, false);
+                ctx.BezierTo(new Point(w - 65, h * 0.72), new Point(w - 95, h * 0.88), new Point(w - 125, h), true, false);
+            }
+            rightTrunkGeo.Freeze();
+            dc.DrawGeometry(trunkBrush, null, rightTrunkGeo);
+
+            // Right Foliage Clusters
+            double[] rightLeafX = { w - 50, w - 100, w - 150, w - 200 };
+            double[] rightLeafY = { 55, 80, 105, 130 };
+            for (int j = 0; j < rightLeafX.Length; j++)
+            {
+                double rx = rightLeafX[j] - sway * 0.4;
+                double ry = rightLeafY[j] + Math.Sin(_animationTime * 1.4 + j) * 3.0;
+                dc.DrawEllipse(foliageBrush, null, new Point(rx, ry), 48, 28);
+
+                // Hanging moss
+                double vLen = 28 + (j % 2) * 25;
+                double vSway = Math.Sin(_animationTime * 1.6 + j * 2.0) * 5.0;
+                dc.DrawLine(mossPen, new Point(rx, ry + 16), new Point(rx + vSway, ry + 16 + vLen));
+            }
+        }
+
+        private void DrawForestFloor(DrawingContext dc, double w, double h, Color foliageCol, Color trunkCol)
+        {
+            // Undulating moss mounds on forest floor
+            double floorY = h * 0.88;
+            var floorGeo = new StreamGeometry();
+            using (var ctx = floorGeo.Open())
+            {
+                ctx.BeginFigure(new Point(0, h), true, true);
+                ctx.LineTo(new Point(0, floorY + 10), true, false);
+                ctx.BezierTo(new Point(w * 0.25, floorY - 15), new Point(w * 0.50, floorY + 20), new Point(w * 0.75, floorY - 8), true, false);
+                ctx.BezierTo(new Point(w * 0.88, floorY - 18), new Point(w * 0.95, floorY + 5), new Point(w, floorY + 12), true, false);
+                ctx.LineTo(new Point(w, h), true, false);
+            }
+            floorGeo.Freeze();
+            var floorBrush = new LinearGradientBrush(Color.FromRgb(6, 26, 17), Color.FromRgb(2, 10, 6), new Point(0, 0), new Point(0, 1));
+            floorBrush.Freeze();
+            dc.DrawGeometry(floorBrush, null, floorGeo);
+
+            // Fern fronds silhouettes on lower left and right
+            var fernPen = new Pen(new SolidColorBrush(Color.FromArgb(160, 16, 185, 129)), 1.5);
+            fernPen.Freeze();
+
+            // Left ferns
+            DrawFernCluster(dc, 60, h - 25, 35, 1);
+            DrawFernCluster(dc, 120, h - 18, 42, 1);
+
+            // Right ferns
+            DrawFernCluster(dc, w - 80, h - 22, 38, -1);
+            DrawFernCluster(dc, w - 140, h - 15, 32, -1);
+        }
+
+        private void DrawFernCluster(DrawingContext dc, double x, double y, double size, int dir)
+        {
+            var pen = new Pen(new SolidColorBrush(Color.FromArgb(140, 20, 83, 45)), 1.4);
+            pen.Freeze();
+            for (int f = 0; f < 5; f++)
+            {
+                double angle = (f * 15.0 - 30.0) * (Math.PI / 180.0) * dir;
+                double fx = x + Math.Sin(angle) * size;
+                double fy = y - Math.Cos(angle) * size;
+                dc.DrawLine(pen, new Point(x, y), new Point(fx, fy));
             }
         }
 
         private void DrawForestMist(DrawingContext dc, double w, double h)
         {
-            double time = _animationTime * 0.4;
+            double time = _animationTime * 0.35;
             for (int i = 0; i < 3; i++)
             {
-                double yCenter = h * (0.60 + i * 0.12);
-                double mistH = h * 0.18;
-                double wave = Math.Sin(time + i * 1.8) * 12.0;
+                double yCenter = h * (0.50 + i * 0.16);
+                double mistH = h * 0.20;
+                double wave = Math.Sin(time + i * 2.0) * 16.0;
 
                 var mistBrush = new LinearGradientBrush(
                     new GradientStopCollection
                     {
                         new GradientStop(Color.FromArgb(0, 16, 185, 129), 0.0),
-                        new GradientStop(Color.FromArgb((byte)(24 + i * 8), 52, 211, 153), 0.5),
+                        new GradientStop(Color.FromArgb((byte)(22 + i * 10), 52, 211, 153), 0.5),
                         new GradientStop(Color.FromArgb(0, 16, 185, 129), 1.0)
                     },
                     new Point(0, 0), new Point(0, 1));
@@ -1943,72 +2195,104 @@ namespace TheOneTranslator.Controls
             }
         }
 
-        private void DrawForestFireflies(DrawingContext dc, double w, double h)
+        private void DrawForestFireflies(DrawingContext dc, double w, double h, Color fireflyColor)
         {
             while (_embers.Count < 35)
             {
                 _embers.Add(new Ember
                 {
                     X = _rand.NextDouble() * w,
-                    Y = h * 0.4 + _rand.NextDouble() * (h * 0.55),
-                    Vx = (_rand.NextDouble() - 0.5) * 0.6,
-                    Vy = -_rand.NextDouble() * 0.8 - 0.2,
-                    Size = _rand.NextDouble() * 3.2 + 2.0,
+                    Y = h * 0.25 + _rand.NextDouble() * (h * 0.68),
+                    Vx = (_rand.NextDouble() - 0.5) * 0.7,
+                    Vy = -_rand.NextDouble() * 0.6 - 0.15,
+                    Size = _rand.NextDouble() * 3.5 + 2.0,
                     Alpha = _rand.NextDouble(),
                     Phase = _rand.NextDouble() * Math.PI * 2,
-                    Color = _rand.NextDouble() > 0.4 ? Color.FromRgb(52, 211, 153) : Color.FromRgb(251, 191, 36)
+                    Color = fireflyColor
                 });
             }
 
             for (int i = _embers.Count - 1; i >= 0; i--)
             {
                 var f = _embers[i];
-                f.X += f.Vx + Math.Sin(_animationTime * 1.4 + f.Phase) * 0.5;
+                f.X += f.Vx + Math.Sin(_animationTime * 1.5 + f.Phase) * 0.6;
                 f.Y += f.Vy;
 
-                if (f.Y < h * 0.25 || f.X < 0 || f.X > w)
+                if (f.Y < h * 0.15 || f.X < 0 || f.X > w)
                 {
-                    f.Y = h * 0.95;
+                    f.Y = h * 0.92;
                     f.X = _rand.NextDouble() * w;
                 }
 
                 double pulse = (Math.Sin(_animationTime * 2.5 + f.Phase) * 0.4 + 0.6);
-                byte alpha = (byte)(Math.Clamp(pulse * 230, 0, 255));
+                byte alpha = (byte)(Math.Clamp(pulse * 240, 0, 255));
                 var brush = new SolidColorBrush(Color.FromArgb(alpha, f.Color.R, f.Color.G, f.Color.B));
                 brush.Freeze();
                 dc.DrawEllipse(brush, null, new Point(f.X, f.Y), f.Size, f.Size);
+
+                // Soft outer glowing halo
+                var halo = new RadialGradientBrush(
+                    Color.FromArgb((byte)(alpha * 0.35), f.Color.R, f.Color.G, f.Color.B),
+                    Color.FromArgb(0, f.Color.R, f.Color.G, f.Color.B));
+                halo.Freeze();
+                dc.DrawEllipse(halo, null, new Point(f.X, f.Y), f.Size * 3.5, f.Size * 3.5);
             }
         }
 
         // ===================== NEW BACKGROUND 2: STORMY NIGHT (COMFY HOME) =====================
-        private void DrawStormyNight(DrawingContext dc, double w, double h)
+        private void DrawStormyNight(DrawingContext dc, double w, double h, Dictionary<string, object>? custom = null)
         {
-            // 1. Midnight stormy sky
-            var stormSky = new LinearGradientBrush(
+            Color woodCol = custom != null ? GetColorOrFallback(custom, "wood_color", "#25140A") : Color.FromRgb(34, 20, 12);
+            Color candleCol = custom != null ? GetColorOrFallback(custom, "candle_color", "#FFA500") : Color.FromRgb(245, 158, 11);
+            Color stormSky = custom != null ? GetColorOrFallback(custom, "storm_sky", "#080A18") : Color.FromRgb(4, 5, 15);
+            Color lightningCol = custom != null ? GetColorOrFallback(custom, "lightning_color", "#D0E8FF") : Color.FromRgb(200, 225, 255);
+            Color curtainCol = custom != null ? GetColorOrFallback(custom, "curtain_color", "#1C1425") : Color.FromRgb(24, 16, 32);
+            Color rainCol = custom != null ? GetColorOrFallback(custom, "rain_color", "#80A0C0") : Color.FromRgb(165, 195, 235);
+
+            // ==================== LAYER 1: OUTSIDE THROUGH THE WINDOW GLASS ====================
+            // 1. Midnight stormy sky outside the window
+            var skyGrad = new LinearGradientBrush(
                 new GradientStopCollection
                 {
-                    new GradientStop(Color.FromRgb(4, 5, 14), 0.0),
-                    new GradientStop(Color.FromRgb(10, 11, 26), 0.45),
-                    new GradientStop(Color.FromRgb(18, 16, 38), 0.80),
-                    new GradientStop(Color.FromRgb(12, 10, 24), 1.0)
+                    new GradientStop(Color.FromRgb(2, 3, 10), 0.0),
+                    new GradientStop(stormSky, 0.45),
+                    new GradientStop(Color.FromArgb(255, (byte)(stormSky.R + 8), (byte)(stormSky.G + 8), (byte)(stormSky.B + 16)), 0.80),
+                    new GradientStop(Color.FromRgb(6, 6, 16), 1.0)
                 },
                 new Point(0, 0), new Point(0, 1));
-            stormSky.Freeze();
-            dc.DrawRectangle(stormSky, null, new Rect(0, 0, w, h));
+            skyGrad.Freeze();
+            dc.DrawRectangle(skyGrad, null, new Rect(0, 0, w, h));
 
-            // 2. Distant rolling thunderclouds
+            // 2. Distant rolling storm clouds outside
             DrawStormClouds(dc, w, h);
 
-            // 3. Lightning Flash & Bolt System
-            UpdateAndDrawLightning(dc, w, h);
+            // 3. Distant wind-bent trees whipping in the howling storm outside
+            DrawOutsideStormTrees(dc, w, h);
 
-            // 4. Rainy Window Pane & Streaming Droplets
-            DrawRainStreaks(dc, w, h, windAngle: -0.15, speedMin: 18.0, speedMax: 28.0, rainColor: Color.FromRgb(180, 200, 240));
+            // 4. Dynamic lightning flash and branching bolt system in the outside sky
+            UpdateAndDrawLightning(dc, w, h, lightningCol);
 
-            // 5. Cozy Warm Home Hearth / Fireplace Ambient Glow
-            DrawCozyHearthGlow(dc, w, h);
+            // 5. Torrential wind-whipped rain streaks outside the window
+            DrawRainStreaks(dc, w, h, windAngle: -0.18, speedMin: 20.0, speedMax: 30.0, rainColor: rainCol);
 
-            // 6. Warm Dancing Fireplace Embers
+            // ==================== LAYER 2: ON THE WINDOW GLASS PANE ====================
+            // Water droplets and runlets streaming down the cold glass surface
+            DrawWindowGlassDroplets(dc, w, h);
+
+            // ==================== LAYER 3: INSIDE THE COMFY ROOM ARCHITECTURE ====================
+            // 1. Cozy Fabric Curtains / Drapes drawn back on left and right sides
+            DrawCozyCurtains(dc, w, h, curtainCol, candleCol);
+
+            // 2. Architectural Wooden Window Frame, Muntins (Crossbars) & Solid Windowsill
+            DrawArchitecturalWindowFrame(dc, w, h, woodCol, candleCol);
+
+            // 3. Cozy Living Candle with flickering flame & Brass Holder sitting on the windowsill
+            DrawCozyCandle(dc, w, h, candleCol);
+
+            // 4. Hot steaming mug of tea/coffee on the windowsill
+            DrawSteamingMug(dc, w, h, candleCol);
+
+            // 5. Warm Hearth Embers lazily floating upward inside the warm room air
             DrawHearthEmbers(dc, w, h);
         }
 
@@ -2027,7 +2311,37 @@ namespace TheOneTranslator.Controls
             }
         }
 
-        private void UpdateAndDrawLightning(DrawingContext dc, double w, double h)
+        private void DrawOutsideStormTrees(DrawingContext dc, double w, double h)
+        {
+            // Silhouettes of distant wind-lashed pines swaying aggressively in the storm outside
+            double horizon = h * 0.76;
+            double windGust = Math.Sin(_animationTime * 2.8) * 14.0 + Math.Cos(_animationTime * 4.2) * 6.0;
+            var treeBrush = new SolidColorBrush(Color.FromArgb(190, 4, 6, 14));
+            treeBrush.Freeze();
+
+            double[] treeXs = { w * 0.12, w * 0.28, w * 0.46, w * 0.68, w * 0.86 };
+            double[] treeHs = { 85, 110, 95, 125, 90 };
+
+            for (int i = 0; i < treeXs.Length; i++)
+            {
+                double tx = treeXs[i];
+                double th = treeHs[i];
+                double tipX = tx - 25.0 + windGust * 0.8; // wind blows leftward
+                double tipY = horizon - th;
+
+                var pineGeo = new StreamGeometry();
+                using (var ctx = pineGeo.Open())
+                {
+                    ctx.BeginFigure(new Point(tipX, tipY), true, true);
+                    ctx.LineTo(new Point(tx + 22, horizon), true, false);
+                    ctx.LineTo(new Point(tx - 22, horizon), true, false);
+                }
+                pineGeo.Freeze();
+                dc.DrawGeometry(treeBrush, null, pineGeo);
+            }
+        }
+
+        private void UpdateAndDrawLightning(DrawingContext dc, double w, double h, Color boltColor)
         {
             _lightningTimer += 0.016;
 
@@ -2061,9 +2375,9 @@ namespace TheOneTranslator.Controls
 
             if (_lightningFlash > 0.015)
             {
-                // Full sky illumination glow
-                byte glowAlpha = (byte)(Math.Clamp(_lightningFlash * 140, 0, 255));
-                var flashBrush = new SolidColorBrush(Color.FromArgb(glowAlpha, 190, 210, 255));
+                // Full sky illumination glow outside the window
+                byte glowAlpha = (byte)(Math.Clamp(_lightningFlash * 150, 0, 255));
+                var flashBrush = new SolidColorBrush(Color.FromArgb(glowAlpha, boltColor.R, boltColor.G, boltColor.B));
                 flashBrush.Freeze();
                 dc.DrawRectangle(flashBrush, null, new Rect(0, 0, w, h));
 
@@ -2071,9 +2385,9 @@ namespace TheOneTranslator.Controls
                 if (_lightningPoints.Count > 1)
                 {
                     byte boltAlpha = (byte)(Math.Clamp(_lightningFlash * 255, 0, 255));
-                    var outerPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(boltAlpha * 0.6), 147, 197, 253)), 5.0);
+                    var outerPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(boltAlpha * 0.6), boltColor.R, boltColor.G, boltColor.B)), 5.5);
                     outerPen.Freeze();
-                    var corePen = new Pen(new SolidColorBrush(Color.FromArgb(boltAlpha, 255, 255, 255)), 1.8);
+                    var corePen = new Pen(new SolidColorBrush(Color.FromArgb(boltAlpha, 255, 255, 255)), 2.0);
                     corePen.Freeze();
 
                     for (int p = 0; p < _lightningPoints.Count - 1; p++)
@@ -2085,35 +2399,222 @@ namespace TheOneTranslator.Controls
             }
         }
 
-        private void DrawCozyHearthGlow(DrawingContext dc, double w, double h)
+        private void DrawWindowGlassDroplets(DrawingContext dc, double w, double h)
         {
-            // Warm fireplace / lamp glow in lower-right corner (inside the cozy home)
-            double flicker = Math.Sin(_animationTime * 5.0) * 0.06 + Math.Cos(_animationTime * 8.2) * 0.04;
-            var hearthGlow = new RadialGradientBrush(
+            // Vertical water droplet runlets trickling down the glass pane
+            var dropPen = new Pen(new SolidColorBrush(Color.FromArgb(75, 180, 210, 245)), 1.5);
+            dropPen.Freeze();
+
+            double t = _animationTime * 0.6;
+            for (int i = 0; i < 12; i++)
+            {
+                double gx = w * (0.10 + i * 0.075);
+                double gy = ((t * (25.0 + i * 8.0) + i * 95.0) % (h * 0.78));
+                double dropLen = 14.0 + (i % 4) * 6.0;
+
+                dc.DrawLine(dropPen, new Point(gx, gy), new Point(gx, gy + dropLen));
+                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(120, 210, 230, 255)), null, new Point(gx, gy + dropLen), 1.8, 2.5);
+            }
+        }
+
+        private void DrawArchitecturalWindowFrame(DrawingContext dc, double w, double h, Color woodColor, Color candleColor)
+        {
+            // Outer wooden window casing (top, left, right)
+            double frameW = 20.0;
+            var woodBrush = new SolidColorBrush(woodColor);
+            woodBrush.Freeze();
+            var innerWoodBrush = new SolidColorBrush(Color.FromRgb((byte)Math.Max(0, woodColor.R - 10), (byte)Math.Max(0, woodColor.G - 6), (byte)Math.Max(0, woodColor.B - 4)));
+            innerWoodBrush.Freeze();
+
+            // Top Header Beam
+            dc.DrawRectangle(woodBrush, null, new Rect(0, 0, w, frameW));
+
+            // Left & Right Jambs
+            dc.DrawRectangle(woodBrush, null, new Rect(0, 0, frameW, h));
+            dc.DrawRectangle(woodBrush, null, new Rect(w - frameW, 0, frameW, h));
+
+            // Window Mullions (Classic wooden crossbars dividing panes)
+            double centerMullionX = w * 0.5;
+            double crossMullionY = h * 0.46;
+            double barThickness = 12.0;
+
+            // Center vertical divider
+            dc.DrawRectangle(innerWoodBrush, null, new Rect(centerMullionX - barThickness * 0.5, frameW, barThickness, h - frameW - 65));
+            // Center horizontal crossbar
+            dc.DrawRectangle(innerWoodBrush, null, new Rect(frameW, crossMullionY - barThickness * 0.5, w - frameW * 2, barThickness));
+
+            // Mullion bevel highlight reflecting room light
+            var bevelPen = new Pen(new SolidColorBrush(Color.FromArgb(60, candleColor.R, candleColor.G, candleColor.B)), 1.2);
+            bevelPen.Freeze();
+            dc.DrawLine(bevelPen, new Point(centerMullionX + barThickness * 0.5, frameW), new Point(centerMullionX + barThickness * 0.5, h - 65));
+            dc.DrawLine(bevelPen, new Point(frameW, crossMullionY + barThickness * 0.5), new Point(w - frameW, crossMullionY + barThickness * 0.5));
+
+            // ==================== DEEP SOLID WOODEN WINDOWSILL (BOTTOM) ====================
+            double sillTop = h - 68;
+            double sillH = 68;
+
+            var sillBrush = new LinearGradientBrush(
                 new GradientStopCollection
                 {
-                    new GradientStop(Color.FromArgb((byte)(160 + flicker * 40), 245, 158, 11), 0.0),
-                    new GradientStop(Color.FromArgb((byte)(90 + flicker * 30), 234, 88, 12), 0.40),
-                    new GradientStop(Color.FromArgb((byte)(40 + flicker * 15), 180, 83, 9), 0.70),
+                    new GradientStop(Color.FromRgb((byte)Math.Min(255, woodColor.R + 18), (byte)Math.Min(255, woodColor.G + 10), (byte)Math.Min(255, woodColor.B + 6)), 0.0),
+                    new GradientStop(woodColor, 0.25),
+                    new GradientStop(Color.FromRgb((byte)Math.Max(0, woodColor.R - 12), (byte)Math.Max(0, woodColor.G - 8), (byte)Math.Max(0, woodColor.B - 6)), 1.0)
+                },
+                new Point(0, 0), new Point(0, 1));
+            sillBrush.Freeze();
+            dc.DrawRectangle(sillBrush, null, new Rect(0, sillTop, w, sillH));
+
+            // Polished wood edge highlight along sill top rim
+            var sillHighlight = new Pen(new SolidColorBrush(Color.FromArgb(140, candleColor.R, candleColor.G, candleColor.B)), 2.0);
+            sillHighlight.Freeze();
+            dc.DrawLine(sillHighlight, new Point(0, sillTop), new Point(w, sillTop));
+        }
+
+        private void DrawCozyCurtains(DrawingContext dc, double w, double h, Color curtainColor, Color candleColor)
+        {
+            // Plush, cozy fabric curtains framing the left and right window borders
+            var curtainBrush = new LinearGradientBrush(
+                Color.FromArgb(245, curtainColor.R, curtainColor.G, curtainColor.B),
+                Color.FromArgb(230, (byte)Math.Max(0, curtainColor.R - 10), (byte)Math.Max(0, curtainColor.G - 6), (byte)Math.Max(0, curtainColor.B - 12)),
+                new Point(0, 0), new Point(1, 0));
+            curtainBrush.Freeze();
+
+            var foldPen = new Pen(new SolidColorBrush(Color.FromArgb(50, candleColor.R, candleColor.G, candleColor.B)), 1.5);
+            foldPen.Freeze();
+
+            // Left curtain (tied back)
+            var leftCurtainGeo = new StreamGeometry();
+            using (var ctx = leftCurtainGeo.Open())
+            {
+                ctx.BeginFigure(new Point(0, 0), true, true);
+                ctx.LineTo(new Point(85, 0), true, false);
+                ctx.BezierTo(new Point(70, h * 0.35), new Point(45, h * 0.55), new Point(55, h * 0.65), true, false);
+                ctx.BezierTo(new Point(70, h * 0.75), new Point(80, h * 0.88), new Point(90, h - 68), true, false);
+                ctx.LineTo(new Point(0, h - 68), true, false);
+            }
+            leftCurtainGeo.Freeze();
+            dc.DrawGeometry(curtainBrush, null, leftCurtainGeo);
+            dc.DrawLine(foldPen, new Point(35, 0), new Point(28, h - 68));
+
+            // Right curtain (tied back, catches warm candle glow)
+            var rightCurtainGeo = new StreamGeometry();
+            using (var ctx = rightCurtainGeo.Open())
+            {
+                ctx.BeginFigure(new Point(w, 0), true, true);
+                ctx.LineTo(new Point(w - 85, 0), true, false);
+                ctx.BezierTo(new Point(w - 70, h * 0.35), new Point(w - 45, h * 0.55), new Point(w - 55, h * 0.65), true, false);
+                ctx.BezierTo(new Point(w - 70, h * 0.75), new Point(w - 80, h * 0.88), new Point(w - 90, h - 68), true, false);
+                ctx.LineTo(new Point(w, h - 68), true, false);
+            }
+            rightCurtainGeo.Freeze();
+            dc.DrawGeometry(curtainBrush, null, rightCurtainGeo);
+            dc.DrawLine(foldPen, new Point(w - 35, 0), new Point(w - 28, h - 68));
+        }
+
+        private void DrawCozyCandle(DrawingContext dc, double w, double h, Color candleColor)
+        {
+            // Placed warmly on the windowsill in lower-right corner
+            double cx = w * 0.84;
+            double cy = h - 68; // resting on windowsill top
+
+            // 1. Brass Candleholder Saucer & Ring Handle
+            var brassBrush = new SolidColorBrush(Color.FromRgb(180, 130, 40));
+            brassBrush.Freeze();
+            dc.DrawEllipse(brassBrush, null, new Point(cx, cy + 6), 26, 7);
+
+            // Handle loop
+            var handlePen = new Pen(brassBrush, 2.5);
+            handlePen.Freeze();
+            dc.DrawEllipse(null, handlePen, new Point(cx + 25, cy + 4), 6, 8);
+
+            // 2. Wax Candle Pillar
+            double waxW = 14;
+            double waxH = 34;
+            var waxBrush = new LinearGradientBrush(Color.FromRgb(245, 240, 225), Color.FromRgb(220, 205, 180), new Point(0, 0), new Point(1, 0));
+            waxBrush.Freeze();
+            dc.DrawRectangle(waxBrush, null, new Rect(cx - waxW * 0.5, cy - waxH + 6, waxW, waxH));
+
+            // Wax drip down pillar
+            dc.DrawEllipse(waxBrush, null, new Point(cx - waxW * 0.25, cy - waxH + 16), 2.5, 4.5);
+
+            // 3. Candle Wick
+            var wickPen = new Pen(new SolidColorBrush(Color.FromRgb(50, 40, 30)), 1.5);
+            wickPen.Freeze();
+            dc.DrawLine(wickPen, new Point(cx, cy - waxH + 6), new Point(cx, cy - waxH));
+
+            // 4. Living, Dancing Candle Flame
+            double flicker = Math.Sin(_animationTime * 8.5) * 2.2 + Math.Cos(_animationTime * 14.0) * 1.2;
+            double flameTipX = cx + flicker * 0.5;
+            double flameTipY = cy - waxH - 18 + Math.Abs(flicker) * 0.5;
+            double flameCenterY = cy - waxH - 8;
+
+            // Outer flame glow (Amber/Orange)
+            var flameOuter = new RadialGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(255, 255, 250, 220), 0.0),
+                    new GradientStop(Color.FromArgb(240, 251, 191, 36), 0.35),
+                    new GradientStop(Color.FromArgb(200, 234, 88, 12), 0.75),
+                    new GradientStop(Color.FromArgb(0, 234, 88, 12), 1.0)
+                });
+            flameOuter.Freeze();
+            dc.DrawEllipse(flameOuter, null, new Point(flameTipX, flameCenterY), 7.5, 13.0);
+
+            // Brilliant white/gold inner flame core
+            var flameCore = new SolidColorBrush(Color.FromRgb(255, 255, 250));
+            flameCore.Freeze();
+            dc.DrawEllipse(flameCore, null, new Point(flameTipX, flameCenterY + 3), 2.8, 5.5);
+
+            // 5. Expansive Warm Candle Ambient Room Glow
+            // Washes over the windowsill, window frame, and curtains with rich cozy amber light
+            double glowPulse = Math.Sin(_animationTime * 5.0) * 0.05 + 0.95;
+            var ambientRoomGlow = new RadialGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb((byte)(165 * glowPulse), candleColor.R, candleColor.G, candleColor.B), 0.0),
+                    new GradientStop(Color.FromArgb((byte)(90 * glowPulse), 234, 88, 12), 0.35),
+                    new GradientStop(Color.FromArgb((byte)(35 * glowPulse), 180, 83, 9), 0.65),
                     new GradientStop(Color.FromArgb(0, 180, 83, 9), 1.0)
                 });
-            hearthGlow.Center = new Point(0.95, 0.95);
-            hearthGlow.GradientOrigin = new Point(0.95, 0.95);
-            hearthGlow.RadiusX = 0.65;
-            hearthGlow.RadiusY = 0.65;
-            hearthGlow.Freeze();
-            dc.DrawRectangle(hearthGlow, null, new Rect(0, 0, w, h));
+            ambientRoomGlow.Center = new Point(cx / w, cy / h);
+            ambientRoomGlow.GradientOrigin = new Point(cx / w, cy / h);
+            ambientRoomGlow.RadiusX = 0.55;
+            ambientRoomGlow.RadiusY = 0.55;
+            ambientRoomGlow.Freeze();
+            dc.DrawRectangle(ambientRoomGlow, null, new Rect(0, 0, w, h));
+        }
 
-            // Subtle warm candlelight corner on bottom-left
-            var candleGlow = new RadialGradientBrush(
-                Color.FromArgb(60, 251, 191, 36),
-                Color.FromArgb(0, 251, 191, 36));
-            candleGlow.Center = new Point(0.05, 0.95);
-            candleGlow.GradientOrigin = new Point(0.05, 0.95);
-            candleGlow.RadiusX = 0.40;
-            candleGlow.RadiusY = 0.40;
-            candleGlow.Freeze();
-            dc.DrawRectangle(candleGlow, null, new Rect(0, 0, w, h));
+        private void DrawSteamingMug(DrawingContext dc, double w, double h, Color candleColor)
+        {
+            // Cozy ceramic tea/coffee mug sitting next to the candle on the wooden sill
+            double mx = w * 0.75;
+            double my = h - 68;
+
+            var mugBrush = new SolidColorBrush(Color.FromRgb(45, 55, 72));
+            mugBrush.Freeze();
+            var mugRimPen = new Pen(new SolidColorBrush(Color.FromArgb(140, candleColor.R, candleColor.G, candleColor.B)), 1.2);
+            mugRimPen.Freeze();
+
+            // Mug Body
+            dc.DrawRectangle(mugBrush, null, new Rect(mx - 10, my - 22, 20, 22));
+            dc.DrawLine(mugRimPen, new Point(mx - 10, my - 22), new Point(mx + 10, my - 22));
+
+            // Mug Handle
+            var handlePen = new Pen(mugBrush, 2.5);
+            handlePen.Freeze();
+            dc.DrawEllipse(null, handlePen, new Point(mx - 11, my - 11), 4, 6);
+
+            // Animated gentle wisps of white steam curling upwards into the warm air
+            var steamPen = new Pen(new SolidColorBrush(Color.FromArgb(65, 255, 255, 255)), 1.2);
+            steamPen.Freeze();
+            double st = _animationTime * 1.8;
+            for (int s = 0; s < 3; s++)
+            {
+                double sx = mx - 4 + s * 4 + Math.Sin(st + s * 2.0) * 3.5;
+                double sy1 = my - 25;
+                double sy2 = my - 45 - s * 5;
+                dc.DrawLine(steamPen, new Point(sx, sy1), new Point(sx + Math.Cos(st + s) * 3.0, sy2));
+            }
         }
 
         private void DrawHearthEmbers(DrawingContext dc, double w, double h)
@@ -2155,8 +2656,10 @@ namespace TheOneTranslator.Controls
         }
 
         // ===================== NEW BACKGROUND 3: CYBERPUNK TOKYO RAIN =====================
-        private void DrawCyberpunkTokyoRain(DrawingContext dc, double w, double h)
+        private void DrawCyberpunkTokyoRain(DrawingContext dc, double w, double h, Dictionary<string, object>? custom = null)
         {
+            Color rainCol = custom != null ? GetColorOrFallback(custom, "rain_color", "#F43F5E") : Color.FromRgb(236, 72, 153);
+
             // 1. Neo-Tokyo Cyber Sky
             var cyberSky = new LinearGradientBrush(
                 new GradientStopCollection
@@ -2180,7 +2683,7 @@ namespace TheOneTranslator.Controls
             DrawWetStreetReflections(dc, w, h);
 
             // 5. Diagonal neon-illuminated rain streaks
-            DrawRainStreaks(dc, w, h, windAngle: -0.12, speedMin: 16.0, speedMax: 25.0, rainColor: Color.FromRgb(236, 72, 153));
+            DrawRainStreaks(dc, w, h, windAngle: -0.12, speedMin: 16.0, speedMax: 25.0, rainColor: rainCol);
         }
 
         private void DrawCyberCitySkyline(DrawingContext dc, double w, double h)

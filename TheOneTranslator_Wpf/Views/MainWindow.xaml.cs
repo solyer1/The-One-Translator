@@ -94,7 +94,12 @@ namespace TheOneTranslator.Views
             // Auto-adapt color scheme to background preset if enabled
             if (theme.AutoAdaptThemeColors && !string.IsNullOrWhiteSpace(theme.BackgroundPreset))
             {
-                ThemePaletteHelper.ApplyPresetPalette(theme, theme.BackgroundPreset);
+                string lookupKey = theme.BackgroundPreset;
+                if (_configService.Config.CustomPresets.TryGetValue(theme.BackgroundPreset, out var cDef) && cDef.TryGetValue("type", out var tObj) && tObj != null)
+                {
+                    lookupKey = tObj.ToString() ?? theme.BackgroundPreset;
+                }
+                ThemePaletteHelper.ApplyPresetPalette(theme, lookupKey);
             }
 
             BgCanvas.UpdateTheme(theme, _configService.Config.CustomPresets);

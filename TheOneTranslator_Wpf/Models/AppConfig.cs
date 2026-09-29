@@ -188,57 +188,71 @@ namespace TheOneTranslator.Models
     {
         public static void ApplyPresetPalette(ThemeSettings theme, string preset)
         {
+            if (string.IsNullOrWhiteSpace(preset)) preset = "Deep Space";
+
+            if (preset.Equals("Rainy Forest", StringComparison.OrdinalIgnoreCase) ||
+                preset.Equals("Rain Forest", StringComparison.OrdinalIgnoreCase) ||
+                preset.Equals("rainy_forest", StringComparison.OrdinalIgnoreCase) ||
+                preset.IndexOf("Forest", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                theme.Bg = "#05130E";
+                theme.Bg2 = "#0C241B";
+                theme.Bg3 = "#123628";
+                theme.Accent = "#10B981";
+                theme.Accent2 = "#059669";
+                theme.AccentColor2 = "#34D399";
+                theme.InputBg = "#030C09";
+                theme.Fg = "#ECFDF5";
+                theme.Fg2 = "#6EE7B7";
+                theme.Green = "#10B981";
+                theme.Yellow = "#FBBF24";
+                theme.Blue = "#34D399";
+                return;
+            }
+
+            if (preset.Equals("Stormy Night", StringComparison.OrdinalIgnoreCase) ||
+                preset.Equals("Stormy Night (Comfy Home)", StringComparison.OrdinalIgnoreCase) ||
+                preset.Equals("stormy_night", StringComparison.OrdinalIgnoreCase) ||
+                preset.IndexOf("Storm", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                theme.Bg = "#0A0B16";
+                theme.Bg2 = "#161528";
+                theme.Bg3 = "#241E3A";
+                theme.Accent = "#F59E0B";
+                theme.Accent2 = "#D97706";
+                theme.AccentColor2 = "#EF4444";
+                theme.InputBg = "#080811";
+                theme.Fg = "#FFFBEB";
+                theme.Fg2 = "#FCD34D";
+                theme.Green = "#10B981";
+                theme.Yellow = "#F59E0B";
+                theme.Blue = "#60A5FA";
+                return;
+            }
+
+            if (preset.Equals("Cyberpunk Tokyo Rain", StringComparison.OrdinalIgnoreCase) ||
+                preset.Equals("Cyberpunk Rain", StringComparison.OrdinalIgnoreCase) ||
+                preset.Equals("cyberpunk_tokyo", StringComparison.OrdinalIgnoreCase) ||
+                preset.IndexOf("Cyber", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                preset.IndexOf("Tokyo", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                theme.Bg = "#070814";
+                theme.Bg2 = "#101229";
+                theme.Bg3 = "#1B1D42";
+                theme.Accent = "#EC4899";
+                theme.Accent2 = "#DB2777";
+                theme.AccentColor2 = "#06B6D4";
+                theme.InputBg = "#05060E";
+                theme.Fg = "#FDF2F8";
+                theme.Fg2 = "#38BDF8";
+                theme.Green = "#06B6D4";
+                theme.Yellow = "#F43F5E";
+                theme.Blue = "#8B5CF6";
+                return;
+            }
+
             switch (preset)
             {
-                case "Rainy Forest":
-                case "Rain Forest":
-                    theme.Bg = "#05130E";
-                    theme.Bg2 = "#0C241B";
-                    theme.Bg3 = "#123628";
-                    theme.Accent = "#10B981";
-                    theme.Accent2 = "#059669";
-                    theme.AccentColor2 = "#34D399";
-                    theme.InputBg = "#030C09";
-                    theme.Fg = "#ECFDF5";
-                    theme.Fg2 = "#6EE7B7";
-                    theme.Green = "#10B981";
-                    theme.Yellow = "#FBBF24";
-                    theme.Blue = "#34D399";
-                    break;
-
-                case "Stormy Night":
-                case "Stormy Night (Comfy Home)":
-                case "Comfy Storm":
-                    theme.Bg = "#0A0B16";
-                    theme.Bg2 = "#161528";
-                    theme.Bg3 = "#241E3A";
-                    theme.Accent = "#F59E0B";
-                    theme.Accent2 = "#D97706";
-                    theme.AccentColor2 = "#EF4444";
-                    theme.InputBg = "#080811";
-                    theme.Fg = "#FFFBEB";
-                    theme.Fg2 = "#FCD34D";
-                    theme.Green = "#10B981";
-                    theme.Yellow = "#F59E0B";
-                    theme.Blue = "#60A5FA";
-                    break;
-
-                case "Cyberpunk Tokyo Rain":
-                case "Cyberpunk Rain":
-                case "Neo Tokyo":
-                    theme.Bg = "#070814";
-                    theme.Bg2 = "#101229";
-                    theme.Bg3 = "#1B1D42";
-                    theme.Accent = "#EC4899";
-                    theme.Accent2 = "#DB2777";
-                    theme.AccentColor2 = "#06B6D4";
-                    theme.InputBg = "#05060E";
-                    theme.Fg = "#FDF2F8";
-                    theme.Fg2 = "#38BDF8";
-                    theme.Green = "#06B6D4";
-                    theme.Yellow = "#F43F5E";
-                    theme.Blue = "#8B5CF6";
-                    break;
 
                 case "Vaporwave":
                     theme.Bg = "#0D0221";
