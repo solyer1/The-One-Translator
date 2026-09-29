@@ -381,6 +381,33 @@ namespace TheOneTranslator.Views
             }
         }
 
+        public void AddCapturedBitmap(Bitmap bmp, string? customName = null, bool autoTranslate = true)
+        {
+            if (bmp == null) return;
+            string name = customName ?? $"Manga_Capture_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+            var item = new ImageLensItem
+            {
+                FilePath = "",
+                FileName = name,
+                OriginalBitmap = new Bitmap(bmp),
+                OriginalSource = ImageLensService.BitmapToBitmapSource(bmp),
+                Thumbnail = ImageLensService.CreateThumbnail(bmp, 140),
+                Status = "Pending"
+            };
+            _queue.Add(item);
+            UpdateQueueUi();
+            QueueListBox.SelectedItem = item;
+            StatusMessageLabel.Text = $"Manga capture added: {name}";
+
+            if (autoTranslate)
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(async () =>
+                {
+                    await TranslateItemAsync(item);
+                }));
+            }
+        }
+
         private void OnPasteImageClicked(object sender, RoutedEventArgs e)
         {
             if (Clipboard.ContainsImage())

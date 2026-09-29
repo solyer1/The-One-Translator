@@ -13,6 +13,7 @@ namespace TheOneTranslator.Services
         private readonly AiService _aiService;
         private readonly OcrService _ocrService;
         private readonly ConfigService _configService;
+        private readonly ImageLensService? _imageLensService;
 
         private CancellationTokenSource? _cts;
         private Task? _loopTask;
@@ -41,11 +42,29 @@ namespace TheOneTranslator.Services
         public bool IsLensMode { get; set; } = true;
         public double LastCapturedLuminance { get; private set; } = 255.0;
 
-        public AutoTranslateService(AiService aiService, OcrService ocrService, ConfigService configService)
+        public AutoTranslateService(AiService aiService, OcrService ocrService, ConfigService configService, ImageLensService? imageLensService = null)
         {
             _aiService = aiService;
             _ocrService = ocrService;
             _configService = configService;
+            _imageLensService = imageLensService;
+        }
+
+        public Bitmap? CaptureCurrentRegion()
+        {
+            if (MonitoredRegion.Width <= 8 || MonitoredRegion.Height <= 8) return null;
+            try
+            {
+                return ScreenCaptureService.CaptureRegion(
+                    MonitoredRegion.X,
+                    MonitoredRegion.Y,
+                    MonitoredRegion.Width,
+                    MonitoredRegion.Height);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public void Start(Rectangle region, string providerName, string model, string apiKey, string targetLang, double intervalSeconds)
@@ -160,71 +179,106 @@ namespace TheOneTranslator.Services
                         }
                         catch { }
 
-                        // 3. Segment recognition with exact bounding boxes for Google Lens in-place translation
-                        var segments = await _ocrService.RecognizeSegmentsAsync(activeBmp);
-
-                        if (segments.Count > 0)
+                        if (_configService.Config.EnableAiVision && _imageLensService != null)
                         {
-                            string combinedText = string.Join(" ", segments.Select(s => s.OriginalText));
-                            string normalized = NormalizeText(combinedText);
-                            string prevNormalized = NormalizeText(_lastRecognizedText);
-
-                            if (normalized == prevNormalized)
-                            {
-                                continue;
-                            }
-
-                            _lastRecognizedText = combinedText;
-                            TextDetected?.Invoke(combinedText);
-                            StatusChanged?.Invoke("TRANSLATING...");
-
-                            var translatedSegments = await _aiService.TranslateSegmentsAsync(
-                                segments,
-                                TargetLanguage,
-                                CurrentProvider,
-                                CurrentModel,
-                                CurrentApiKey,
-                                cancellationToken: ct);
-
-                            string joinedTranslation = string.Join("\n", translatedSegments.Select(s => s.TranslatedText));
-                            _lastTranslatedText = joinedTranslation;
-
-                            TranslationCompleted?.Invoke(combinedText, joinedTranslation);
-                            SegmentsUpdated?.Invoke(translatedSegments);
-                            StatusChanged?.Invoke("MONITORING");
-                        }
-                        else if (_configService.Config.EnableAiVision)
-                        {
-                            // Fallback to 1-Step Direct Vision Translation if local OCR didn't catch text
-                            StatusChanged?.Invoke("TRANSLATING...");
+                            // === MANGA STUDIO VISION PIPELINE ===
+                            // Uses Multimodal Vision AI (Gemini / Claude / OpenAI Vision) to understand comic panels,
+                            // speech bubbles, thought clouds, and typography visually with traditional manga reading order!
+                            StatusChanged?.Invoke("TRANSLATING (MANGA VISION)...");
                             try
                             {
-                                string translation = await _aiService.TranslateImageDirectAsync(
+                                var bubbles = await _imageLensService.TranslateImageAsync(
                                     activeBmp,
                                     TargetLanguage,
+                                    isMangaMode: true,
                                     CurrentProvider,
                                     CurrentModel,
                                     CurrentApiKey,
                                     ct);
 
-                                if (!string.IsNullOrWhiteSpace(translation) && OcrService.IsTextLegible(translation))
+                                if (bubbles != null && bubbles.Count > 0)
                                 {
-                                    string norm = NormalizeText(translation);
-                                    if (norm != NormalizeText(_lastTranslatedText))
+                                    double imgW = activeBmp.Width;
+                                    double imgH = activeBmp.Height;
+                                    var visionSegments = new List<OcrTextSegment>();
+
+                                    foreach (var b in bubbles)
                                     {
-                                        _lastTranslatedText = translation;
-                                        TranslationCompleted?.Invoke("[AI Vision]", translation);
+                                        if (string.IsNullOrWhiteSpace(b.TranslatedText)) continue;
+
+                                        double bx = b.NormalizedBounds.X * imgW;
+                                        double by = b.NormalizedBounds.Y * imgH;
+                                        double bw = Math.Max(16, b.NormalizedBounds.Width * imgW);
+                                        double bh = Math.Max(16, b.NormalizedBounds.Height * imgH);
+
+                                        bool isLight = (b.BackgroundColor.R * 299 + b.BackgroundColor.G * 587 + b.BackgroundColor.B * 114) / 1000.0 > 150;
+                                        string bgHex = string.Format("#{0:X2}{1:X2}{2:X2}", b.BackgroundColor.R, b.BackgroundColor.G, b.BackgroundColor.B);
+                                        string fgHex = string.Format("#{0:X2}{1:X2}{2:X2}", b.TextColor.R, b.TextColor.G, b.TextColor.B);
+
+                                        var seg = new OcrTextSegment(b.OriginalText, bx, by, bw, bh)
+                                        {
+                                            TranslatedText = b.TranslatedText,
+                                            IsLightBackground = isLight,
+                                            SampledBgHex = bgHex,
+                                            SampledFgHex = fgHex,
+                                            LineCount = Math.Max(1, b.TranslatedText.Split('\n').Length)
+                                        };
+                                        visionSegments.Add(seg);
                                     }
+
+                                    string combinedOriginal = string.Join("\n", bubbles.Select(b => b.OriginalText));
+                                    string combinedTranslation = string.Join("\n", bubbles.Select(b => b.TranslatedText));
+                                    _lastRecognizedText = combinedOriginal;
+                                    _lastTranslatedText = combinedTranslation;
+
+                                    TranslationCompleted?.Invoke(combinedOriginal, combinedTranslation);
+                                    SegmentsUpdated?.Invoke(visionSegments);
                                 }
                             }
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex)
                             {
-                                System.Diagnostics.Debug.WriteLine($"Auto-Translate Vision error: {ex.Message}");
+                                System.Diagnostics.Debug.WriteLine($"Auto-Translate Manga Vision error: {ex.Message}");
                                 ErrorOccurred?.Invoke(ex.Message);
                             }
                             finally
                             {
+                                StatusChanged?.Invoke("MONITORING");
+                            }
+                        }
+                        else
+                        {
+                            // 3. Fast Segment recognition with exact bounding boxes for Google Lens in-place translation
+                            var segments = await _ocrService.RecognizeSegmentsAsync(activeBmp);
+
+                            if (segments.Count > 0)
+                            {
+                                string combinedText = string.Join(" ", segments.Select(s => s.OriginalText));
+                                string normalized = NormalizeText(combinedText);
+                                string prevNormalized = NormalizeText(_lastRecognizedText);
+
+                                if (normalized == prevNormalized)
+                                {
+                                    continue;
+                                }
+
+                                _lastRecognizedText = combinedText;
+                                TextDetected?.Invoke(combinedText);
+                                StatusChanged?.Invoke("TRANSLATING...");
+
+                                var translatedSegments = await _aiService.TranslateSegmentsAsync(
+                                    segments,
+                                    TargetLanguage,
+                                    CurrentProvider,
+                                    CurrentModel,
+                                    CurrentApiKey,
+                                    cancellationToken: ct);
+
+                                string joinedTranslation = string.Join("\n", translatedSegments.Select(s => s.TranslatedText));
+                                _lastTranslatedText = joinedTranslation;
+
+                                TranslationCompleted?.Invoke(combinedText, joinedTranslation);
+                                SegmentsUpdated?.Invoke(translatedSegments);
                                 StatusChanged?.Invoke("MONITORING");
                             }
                         }
@@ -273,7 +327,60 @@ namespace TheOneTranslator.Services
                     return false;
                 }
 
-                if (_configService.Config.EnableAiVision)
+                if (_configService.Config.EnableAiVision && _imageLensService != null)
+                {
+                    StatusChanged?.Invoke("TRANSLATING (MANGA VISION)...");
+                    var bubbles = await _imageLensService.TranslateImageAsync(
+                        capturedBmp,
+                        TargetLanguage,
+                        isMangaMode: true,
+                        CurrentProvider,
+                        CurrentModel,
+                        CurrentApiKey,
+                        externalCt);
+
+                    if (bubbles != null && bubbles.Count > 0)
+                    {
+                        double imgW = capturedBmp.Width;
+                        double imgH = capturedBmp.Height;
+                        var visionSegments = new List<OcrTextSegment>();
+
+                        foreach (var b in bubbles)
+                        {
+                            if (string.IsNullOrWhiteSpace(b.TranslatedText)) continue;
+
+                            double bx = b.NormalizedBounds.X * imgW;
+                            double by = b.NormalizedBounds.Y * imgH;
+                            double bw = Math.Max(16, b.NormalizedBounds.Width * imgW);
+                            double bh = Math.Max(16, b.NormalizedBounds.Height * imgH);
+
+                            bool isLight = (b.BackgroundColor.R * 299 + b.BackgroundColor.G * 587 + b.BackgroundColor.B * 114) / 1000.0 > 150;
+                            string bgHex = string.Format("#{0:X2}{1:X2}{2:X2}", b.BackgroundColor.R, b.BackgroundColor.G, b.BackgroundColor.B);
+                            string fgHex = string.Format("#{0:X2}{1:X2}{2:X2}", b.TextColor.R, b.TextColor.G, b.TextColor.B);
+
+                            var seg = new OcrTextSegment(b.OriginalText, bx, by, bw, bh)
+                            {
+                                TranslatedText = b.TranslatedText,
+                                IsLightBackground = isLight,
+                                SampledBgHex = bgHex,
+                                SampledFgHex = fgHex,
+                                LineCount = Math.Max(1, b.TranslatedText.Split('\n').Length)
+                            };
+                            visionSegments.Add(seg);
+                        }
+
+                        string combinedOriginal = string.Join("\n", bubbles.Select(b => b.OriginalText));
+                        string combinedTranslation = string.Join("\n", bubbles.Select(b => b.TranslatedText));
+                        _lastRecognizedText = combinedOriginal;
+                        _lastTranslatedText = combinedTranslation;
+
+                        TranslationCompleted?.Invoke(combinedOriginal, combinedTranslation);
+                        SegmentsUpdated?.Invoke(visionSegments);
+                        StatusChanged?.Invoke(IsPaused ? "PAUSED" : (IsRunning ? "MONITORING" : "READY"));
+                        return true;
+                    }
+                }
+                else if (_configService.Config.EnableAiVision)
                 {
                     string translation = await _aiService.TranslateImageDirectAsync(
                         capturedBmp,

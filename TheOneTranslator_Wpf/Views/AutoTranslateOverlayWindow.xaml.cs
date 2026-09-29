@@ -1049,6 +1049,26 @@ namespace TheOneTranslator.Views
             }
         }
 
+        private void OnOpenInStudioClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var bmp = _autoTranslateService.CaptureCurrentRegion();
+                if (bmp != null)
+                {
+                    var mainWin = Application.Current.MainWindow as MainWindow;
+                    if (mainWin != null)
+                    {
+                        mainWin.OpenImageLensStudioWithBitmap(bmp, "Manga Screen Capture");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to open Manga Studio: {ex.Message}");
+            }
+        }
+
         private void OnToggleScreenshotCaptureMode(object sender, MouseButtonEventArgs e)
         {
             _isShieldedFromCapture = !_isShieldedFromCapture;

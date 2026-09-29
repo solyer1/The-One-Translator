@@ -46,8 +46,8 @@ namespace TheOneTranslator.Views
             _contextManager = new ContextManager(_configService);
             _aiService = new AiService(_configService, _contextManager);
             _ocrService = new OcrService();
-            _autoTranslateService = new AutoTranslateService(_aiService, _ocrService, _configService);
             _imageLensService = new ImageLensService(_aiService, _ocrService, _configService);
+            _autoTranslateService = new AutoTranslateService(_aiService, _ocrService, _configService, _imageLensService);
             _autoTranslateService.TranslationCompleted += OnAutoTranslateCompleted;
             _autoTranslateService.StatusChanged += OnAutoTranslateServiceStatusChanged;
             _autoTranslateService.Stopped += OnAutoTranslateServiceStopped;
@@ -1385,6 +1385,13 @@ namespace TheOneTranslator.Views
             }
             _imageLensWindow.Activate();
             return _imageLensWindow;
+        }
+
+        public ImageLensWindow OpenImageLensStudioWithBitmap(System.Drawing.Bitmap bmp, string? customName = null)
+        {
+            var win = OpenImageLensStudio();
+            win.AddCapturedBitmap(bmp, customName, autoTranslate: true);
+            return win;
         }
 
         private void OnAddLanguageClicked(object sender, RoutedEventArgs e)
