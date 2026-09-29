@@ -36,7 +36,7 @@ namespace TheOneTranslator.Views
         private int _maskMode = 0; // 0 = 💬 Comic Bubble, 1 = 🕶️ Dark Subtitle, 2 = 🌤️ Dark Scrim, 3 = 🏷️ Vintage Paper, 4 = 🚫 Transparent, 5 = 🎨 Auto Smart Inpaint
         private double _toolbarHeight = 27;
         private Rect _lastDipRect;
-        private bool _isShieldedFromCapture = false; // By default FALSE so Win+Shift+S, Snipping Tool, and OBS work out of the box!
+        private bool _isShieldedFromCapture = true; // Shielded by default so screen capture NEVER captures overlay elements!
 
         // Interactive Speech Bubble Dragging & Undo State
         private Border? _draggingPill = null;
@@ -68,6 +68,16 @@ namespace TheOneTranslator.Views
                 _maskMode = Math.Clamp(_configService.Config.OverlayMaskMode, 0, 5);
                 _isShieldedFromCapture = _configService.Config.AutoTranslateScreenshotShield;
             }
+
+            // Route screen capture through safe handler that guarantees the overlay is excluded from capture
+            _autoTranslateService.CustomCaptureRegionHandler = SafeCaptureRegion;
+            Closed += (s, e) =>
+            {
+                if (_autoTranslateService.CustomCaptureRegionHandler == SafeCaptureRegion)
+                {
+                    _autoTranslateService.CustomCaptureRegionHandler = null;
+                }
+            };
 
             PositionOverRegion(dipRect);
             SetButtonSize(_buttonSize);
@@ -962,6 +972,36 @@ namespace TheOneTranslator.Views
             }
         }
 
+        /// <summary>
+        /// Safely captures the screen region while ensuring this overlay window is completely excluded from GDI capture,
+        /// preventing the OCR / Vision AI from ever capturing and detecting its own previous translations.
+        /// </summary>
+        private System.Drawing.Bitmap? SafeCaptureRegion(int x, int y, int w, int h)
+        {
+            var helper = new WindowInteropHelper(this);
+            IntPtr hwnd = helper.Handle;
+            bool wasShielded = _isShieldedFromCapture;
+
+            // Guarantee that this overlay window is excluded from screen capture
+            if (hwnd != IntPtr.Zero && !wasShielded)
+            {
+                NativeMethods.ExcludeFromCapture(hwnd);
+            }
+
+            try
+            {
+                return ScreenCaptureService.CaptureRegion(x, y, w, h);
+            }
+            finally
+            {
+                // Restore user's custom preference if they explicitly disabled screenshot shielding
+                if (hwnd != IntPtr.Zero && !wasShielded)
+                {
+                    NativeMethods.AllowCapture(hwnd);
+                }
+            }
+        }
+
         private async void OnScreenshotClicked(object sender, RoutedEventArgs e)
         {
             try
@@ -975,8 +1015,8 @@ namespace TheOneTranslator.Views
 
                 if (physW <= 0 || physH <= 0) return;
 
-                // 1. Capture clean underlying background
-                using var bgBmp = ScreenCaptureService.CaptureRegion(physX, physY, physW, physH);
+                // 1. Capture clean underlying background (excluding overlay elements)
+                using var bgBmp = SafeCaptureRegion(physX, physY, physW, physH);
                 if (bgBmp == null) return;
 
                 // 2. Render overlay container (translated dialogue pills / speech bubbles / mask)

@@ -241,7 +241,7 @@ namespace TheOneTranslator.Models
         public string SelectedProvider { get; set; } = "Mistral";
 
         [JsonPropertyName("auto_translate_screenshot_shield")]
-        public bool AutoTranslateScreenshotShield { get; set; } = false;
+        public bool AutoTranslateScreenshotShield { get; set; } = true;
 
         [JsonPropertyName("context_config")]
         public ContextConfig ContextConfig { get; set; } = new();

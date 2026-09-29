@@ -118,11 +118,11 @@
 
                     <!-- Quick Manga / Studio Shortcut -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <Button Content="📖 Manga &amp; Lens Studio" Click="OnOpenImageLensStudioClicked"
+                        <Button Content="📖 Manga Studio" Click="OnOpenImageLensStudioClicked"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Style="{StaticResource ModernBtn}" Background="#0A0A20" BorderBrush="#00F0FF" BorderThickness="1"
                                 Foreground="#00F0FF" FontWeight="Bold" FontSize="11" Padding="12,5" Cursor="Hand"
-                                ToolTip="Open the Manga &amp; Image Lens Studio (Google Lens overlays, speech bubble inpainting, batch pages)"/>
+                                ToolTip="Open Manga &amp; Image Lens Studio (Google Lens overlays, speech bubble inpainting, batch pages)"/>
                     </StackPanel>
 
                     <!-- Caption Buttons -->
@@ -161,14 +161,8 @@
                             <RowDefinition Height="Auto"/> <!-- Quick Actions -->
                         </Grid.RowDefinitions>
 
-                        <!-- Top Quick Launch & Mode Controls -->
+                        <!-- Top Mode Controls -->
                         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-                            <!-- Prominent Manga & Lens Studio Launch Button -->
-                            <Button Content="📖 Manga &amp; Image Lens Studio" Click="OnOpenImageLensStudioClicked"
-                                    Style="{StaticResource ModernBtn}" Background="#6C63FF" Foreground="White" FontWeight="Bold" FontSize="12"
-                                    Padding="10,8" Margin="0,0,0,8" Cursor="Hand"
-                                    ToolTip="Open the dedicated Manga &amp; Image Lens Studio window with batch queue, zoom/pan, speech bubble inpainting, and split comparison slider."/>
-
                             <!-- Mode Segmented Control -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -301,24 +295,6 @@
                                             </ComboBox>
                                         </StackPanel>
                                     </Border>
-
-                                    <!-- MANGA & IMAGE LENS STUDIO CARD -->
-                                    <Border Background="#16162A" CornerRadius="8" BorderBrush="#2D2D45" BorderThickness="1" Padding="10,10" Margin="0,0,0,12">
-                                        <StackPanel>
-                                            <Grid Margin="0,0,0,6">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="📖 MANGA &amp; IMAGE LENS" FontWeight="Bold" FontSize="11" Foreground="#00F0FF"/>
-                                                </StackPanel>
-                                                <Border Background="#252545" CornerRadius="4" Padding="5,1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                    <TextBlock Text="STUDIO" FontSize="9" FontWeight="Bold" Foreground="#00F0FF"/>
-                                                </Border>
-                                            </Grid>
-                                            <TextBlock Text="Translate whole manga pages, comic panels &amp; images with Google Lens overlays &amp; speech bubble inpainting." FontSize="10" Foreground="#8888AA" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                                            <Button Content="🚀 Open Manga &amp; Lens Studio" Click="OnOpenImageLensStudioClicked"
-                                                    Style="{StaticResource ModernBtn}" Background="#6C63FF" Foreground="White" FontWeight="Bold" Padding="10,7"
-                                                    ToolTip="Open the dedicated Manga &amp; Image Lens Studio window with batch queue, zoom/pan, speech bubble inpainting, and before/after split slider."/>
-                                        </StackPanel>
-                                    </Border>
                                 </StackPanel>
 
                                 <!-- Mode-Specific Section: Chat Mode -->
@@ -389,7 +365,6 @@
                                          PreviewKeyDown="OnQuickTranslatePreviewKeyDown"
                                          ToolTip="Type or paste text to translate directly (Enter to translate, Shift+Enter for newline)..."/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
-                                    <Button Content="📖 Manga Studio" Click="OnOpenImageLensStudioClicked" Style="{StaticResource ModernBtn}" Background="#1E1E38" BorderBrush="#6C63FF" BorderThickness="1" Foreground="#00F0FF" FontWeight="Bold" Margin="0,0,6,0" Padding="10,8" ToolTip="Open Manga &amp; Image Lens Studio"/>
                                     <Button Content="📋 Paste" Click="OnPasteAndTranslateClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0" Padding="10,8" ToolTip="Paste clipboard &amp; translate"/>
                                     <Button Content="Translate ▶" Click="OnQuickTranslateClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Padding="12,8"/>
                                 </StackPanel>

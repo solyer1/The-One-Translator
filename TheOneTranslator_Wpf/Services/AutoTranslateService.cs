@@ -50,12 +50,27 @@ namespace TheOneTranslator.Services
             _imageLensService = imageLensService;
         }
 
+        /// <summary>
+        /// Optional delegate to safely capture the region while excluding overlay windows.
+        /// </summary>
+        public Func<int, int, int, int, Bitmap?>? CustomCaptureRegionHandler { get; set; }
+
+        public Bitmap? CaptureRegion(int x, int y, int width, int height)
+        {
+            if (width <= 8 || height <= 8) return null;
+            if (CustomCaptureRegionHandler != null)
+            {
+                return CustomCaptureRegionHandler(x, y, width, height);
+            }
+            return ScreenCaptureService.CaptureRegion(x, y, width, height);
+        }
+
         public Bitmap? CaptureCurrentRegion()
         {
             if (MonitoredRegion.Width <= 8 || MonitoredRegion.Height <= 8) return null;
             try
             {
-                return ScreenCaptureService.CaptureRegion(
+                return CaptureRegion(
                     MonitoredRegion.X,
                     MonitoredRegion.Y,
                     MonitoredRegion.Width,
@@ -132,8 +147,8 @@ namespace TheOneTranslator.Services
 
                     try
                     {
-                        // 1. Capture screen region
-                        using var capturedBmp = ScreenCaptureService.CaptureRegion(
+                        // 1. Capture screen region (safely excluding overlay)
+                        using var capturedBmp = CaptureRegion(
                             MonitoredRegion.X,
                             MonitoredRegion.Y,
                             MonitoredRegion.Width,
@@ -151,7 +166,7 @@ namespace TheOneTranslator.Services
                         // Settle debounce for RPG/VN typewriter animation:
                         // If dialogue is animating letter-by-letter, wait 220ms and recapture to ensure the full sentence is drawn.
                         await Task.Delay(220, ct);
-                        using var settledBmp = ScreenCaptureService.CaptureRegion(
+                        using var settledBmp = CaptureRegion(
                             MonitoredRegion.X,
                             MonitoredRegion.Y,
                             MonitoredRegion.Width,
@@ -228,6 +243,14 @@ namespace TheOneTranslator.Services
 
                                     string combinedOriginal = string.Join("\n", bubbles.Select(b => b.OriginalText));
                                     string combinedTranslation = string.Join("\n", bubbles.Select(b => b.TranslatedText));
+
+                                    string normalized = NormalizeText(combinedOriginal);
+                                    string prevNormalized = NormalizeText(_lastRecognizedText);
+                                    if (!string.IsNullOrEmpty(normalized) && normalized == prevNormalized)
+                                    {
+                                        continue;
+                                    }
+
                                     _lastRecognizedText = combinedOriginal;
                                     _lastTranslatedText = combinedTranslation;
 
@@ -315,7 +338,7 @@ namespace TheOneTranslator.Services
             {
                 StatusChanged?.Invoke("TRANSLATING...");
 
-                using var capturedBmp = ScreenCaptureService.CaptureRegion(
+                using var capturedBmp = CaptureRegion(
                     MonitoredRegion.X,
                     MonitoredRegion.Y,
                     MonitoredRegion.Width,
