@@ -251,6 +251,16 @@ namespace TheOneTranslator.Services
                                         continue;
                                     }
 
+                                    // Guard: Skip if recognized text is our own previous translation
+                                    if (!string.IsNullOrEmpty(_lastTranslatedText))
+                                    {
+                                        string normTrans = NormalizeText(_lastTranslatedText);
+                                        if (!string.IsNullOrEmpty(normTrans) && (normalized.Contains(normTrans) || normTrans.Contains(normalized)))
+                                        {
+                                            continue;
+                                        }
+                                    }
+
                                     _lastRecognizedText = combinedOriginal;
                                     _lastTranslatedText = combinedTranslation;
 
@@ -276,6 +286,22 @@ namespace TheOneTranslator.Services
 
                             if (segments.Count > 0)
                             {
+                                // Guard: Filter out any segment whose text matches or is part of our previous translation
+                                if (!string.IsNullOrEmpty(_lastTranslatedText))
+                                {
+                                    string normTrans = NormalizeText(_lastTranslatedText);
+                                    segments = segments.Where(s =>
+                                    {
+                                        string sNorm = NormalizeText(s.OriginalText);
+                                        return !string.IsNullOrEmpty(sNorm) && !normTrans.Contains(sNorm) && !sNorm.Contains(normTrans);
+                                    }).ToList();
+
+                                    if (segments.Count == 0)
+                                    {
+                                        continue;
+                                    }
+                                }
+
                                 string combinedText = string.Join(" ", segments.Select(s => s.OriginalText));
                                 string normalized = NormalizeText(combinedText);
                                 string prevNormalized = NormalizeText(_lastRecognizedText);
@@ -394,6 +420,17 @@ namespace TheOneTranslator.Services
 
                         string combinedOriginal = string.Join("\n", bubbles.Select(b => b.OriginalText));
                         string combinedTranslation = string.Join("\n", bubbles.Select(b => b.TranslatedText));
+
+                        if (!string.IsNullOrEmpty(_lastTranslatedText))
+                        {
+                            string normOrig = NormalizeText(combinedOriginal);
+                            string normTrans = NormalizeText(_lastTranslatedText);
+                            if (!string.IsNullOrEmpty(normTrans) && (normOrig.Contains(normTrans) || normTrans.Contains(normOrig)))
+                            {
+                                return false;
+                            }
+                        }
+
                         _lastRecognizedText = combinedOriginal;
                         _lastTranslatedText = combinedTranslation;
 
@@ -425,6 +462,19 @@ namespace TheOneTranslator.Services
                     var segments = await _ocrService.RecognizeSegmentsAsync(capturedBmp);
                     if (segments.Count > 0)
                     {
+                        // Filter out segments that are part of the previous translation
+                        if (!string.IsNullOrEmpty(_lastTranslatedText))
+                        {
+                            string normTrans = NormalizeText(_lastTranslatedText);
+                            segments = segments.Where(s =>
+                            {
+                                string sNorm = NormalizeText(s.OriginalText);
+                                return !string.IsNullOrEmpty(sNorm) && !normTrans.Contains(sNorm) && !sNorm.Contains(normTrans);
+                            }).ToList();
+
+                            if (segments.Count == 0) return false;
+                        }
+
                         string combinedText = string.Join("\n", segments.Select(s => s.OriginalText));
                         _lastRecognizedText = combinedText;
                         TextDetected?.Invoke(combinedText);

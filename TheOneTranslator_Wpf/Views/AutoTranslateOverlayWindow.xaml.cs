@@ -978,14 +978,30 @@ namespace TheOneTranslator.Views
         /// </summary>
         private System.Drawing.Bitmap? SafeCaptureRegion(int x, int y, int w, int h)
         {
+            if (Dispatcher.HasShutdownStarted || !IsLoaded)
+            {
+                return ScreenCaptureService.CaptureRegion(x, y, w, h);
+            }
+
+            if (!Dispatcher.CheckAccess())
+            {
+                try
+                {
+                    return Dispatcher.Invoke(() => SafeCaptureRegion(x, y, w, h));
+                }
+                catch
+                {
+                    return ScreenCaptureService.CaptureRegion(x, y, w, h);
+                }
+            }
+
             var helper = new WindowInteropHelper(this);
             IntPtr hwnd = helper.Handle;
-            bool wasShielded = _isShieldedFromCapture;
 
-            // Guarantee that this overlay window is excluded from screen capture
-            if (hwnd != IntPtr.Zero && !wasShielded)
+            // Temporarily hide the overlay window so Graphics.CopyFromScreen captures ONLY the underlying comic/game
+            if (hwnd != IntPtr.Zero)
             {
-                NativeMethods.ExcludeFromCapture(hwnd);
+                NativeMethods.ShowWindow(hwnd, NativeMethods.SW_HIDE);
             }
 
             try
@@ -994,10 +1010,10 @@ namespace TheOneTranslator.Views
             }
             finally
             {
-                // Restore user's custom preference if they explicitly disabled screenshot shielding
-                if (hwnd != IntPtr.Zero && !wasShielded)
+                // Instantly restore overlay window without stealing focus or activating
+                if (hwnd != IntPtr.Zero)
                 {
-                    NativeMethods.AllowCapture(hwnd);
+                    NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNA);
                 }
             }
         }
