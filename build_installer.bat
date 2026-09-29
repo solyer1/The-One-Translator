@@ -25,6 +25,9 @@ if not exist "%ISCC_PATH%" (
 if not exist "%ISCC_PATH%" (
     set "ISCC_PATH=%ProgramFiles%\Inno Setup 6\ISCC.exe"
 )
+if not exist "%ISCC_PATH%" (
+    set "ISCC_PATH=%LOCALAPPDATA%\Programs\Antigravity IDE\resources\app\node_modules\innosetup\bin\ISCC.exe"
+)
 
 "%ISCC_PATH%" "installer.iss"
 if %ERRORLEVEL% NEQ 0 (

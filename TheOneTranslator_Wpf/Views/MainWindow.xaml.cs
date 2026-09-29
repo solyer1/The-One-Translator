@@ -90,6 +90,13 @@ namespace TheOneTranslator.Views
         private void ApplyTheme()
         {
             var theme = _configService.Config.Theme;
+
+            // Auto-adapt color scheme to background preset if enabled
+            if (theme.AutoAdaptThemeColors && !string.IsNullOrWhiteSpace(theme.BackgroundPreset))
+            {
+                ThemePaletteHelper.ApplyPresetPalette(theme, theme.BackgroundPreset);
+            }
+
             BgCanvas.UpdateTheme(theme, _configService.Config.CustomPresets);
             UpdateSidebarPosition();
 
@@ -122,6 +129,12 @@ namespace TheOneTranslator.Views
                 else
                 {
                     TitlebarBorder.Background = new SolidColorBrush(c1);
+                }
+
+                // Update Snip button to match the theme accent
+                if (HotkeyDisplayBtn != null)
+                {
+                    HotkeyDisplayBtn.Background = new SolidColorBrush(c1);
                 }
             }
             catch { }
@@ -222,17 +235,57 @@ namespace TheOneTranslator.Views
         private void ApplyHotkeys()
         {
             _hotkeyService?.UnregisterAll();
-            string hk = _configService.Config.TranslateHotkey;
-            int id = _hotkeyService?.Register(hk, () => Dispatcher.Invoke(async () => await StartSnipFlowAsync())) ?? 0;
 
-            if (id > 0)
+            // 1. Snip Translate Hotkey
+            string hkTranslate = _configService.Config.TranslateHotkey;
+            int idTranslate = _hotkeyService?.Register(hkTranslate, () => Dispatcher.Invoke(async () => await StartSnipFlowAsync())) ?? 0;
+
+            if (idTranslate > 0)
             {
-                HotkeyHintText.Text = $"Shortcut: {hk.ToUpperInvariant()} (Active)";
+                HotkeyHintText.Text = $"Shortcut: {hkTranslate.ToUpperInvariant()} (Active)";
             }
             else
             {
-                HotkeyHintText.Text = $"Shortcut: {hk.ToUpperInvariant()} (Registration failed - already in use)";
+                HotkeyHintText.Text = $"Shortcut: {hkTranslate.ToUpperInvariant()} (Registration failed - in use)";
             }
+
+            // 2. Auto-Translate Hotkey
+            string hkAuto = _configService.Config.AutoTranslateHotkey;
+            if (!string.IsNullOrWhiteSpace(hkAuto))
+            {
+                _hotkeyService?.Register(hkAuto, () => Dispatcher.Invoke(async () => await ToggleAutoTranslateAsync()));
+            }
+
+            // 3. Manga / Comic Studio Hotkey
+            string hkStudio = _configService.Config.MangaStudioHotkey;
+            if (!string.IsNullOrWhiteSpace(hkStudio))
+            {
+                _hotkeyService?.Register(hkStudio, () => Dispatcher.Invoke(() => OpenImageLensStudio()));
+            }
+
+            // 4. Toggle Overlay Hotkey
+            string hkOverlay = _configService.Config.ToggleOverlayHotkey;
+            if (!string.IsNullOrWhiteSpace(hkOverlay))
+            {
+                _hotkeyService?.Register(hkOverlay, () => Dispatcher.Invoke(() => ToggleOverlayVisibility()));
+            }
+
+            // 5. Copy Translation Hotkey
+            string hkCopy = _configService.Config.CopyTranslationHotkey;
+            if (!string.IsNullOrWhiteSpace(hkCopy))
+            {
+                _hotkeyService?.Register(hkCopy, () => Dispatcher.Invoke(() => CopyLastTranslationToClipboard()));
+            }
+
+            // Update ToolTip with all active hotkeys
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Active Shortcuts:");
+            sb.AppendLine($"• Snip Translate: {hkTranslate.ToUpperInvariant()}");
+            if (!string.IsNullOrWhiteSpace(hkAuto)) sb.AppendLine($"• Auto-Translate: {hkAuto.ToUpperInvariant()}");
+            if (!string.IsNullOrWhiteSpace(hkStudio)) sb.AppendLine($"• Manga Studio: {hkStudio.ToUpperInvariant()}");
+            if (!string.IsNullOrWhiteSpace(hkOverlay)) sb.AppendLine($"• Toggle Overlay: {hkOverlay.ToUpperInvariant()}");
+            if (!string.IsNullOrWhiteSpace(hkCopy)) sb.AppendLine($"• Copy Translation: {hkCopy.ToUpperInvariant()}");
+            HotkeyHintText.ToolTip = sb.ToString().TrimEnd();
         }
 
         private void OnProviderChanged(object sender, SelectionChangedEventArgs e)
@@ -464,6 +517,11 @@ namespace TheOneTranslator.Views
 
         private async void OnAutoTranslateToggleClicked(object sender, RoutedEventArgs e)
         {
+            await ToggleAutoTranslateAsync();
+        }
+
+        private async Task ToggleAutoTranslateAsync()
+        {
             if (_autoTranslateService.IsRunning)
             {
                 StopAutoTranslate();
@@ -543,6 +601,27 @@ namespace TheOneTranslator.Views
             _autoTranslateOverlayWindow = null;
             UpdateAutoTranslateUi(isRunning: false, null);
             LogSystem("⏹ Auto-Translate stopped.");
+        }
+
+        private void ToggleOverlayVisibility()
+        {
+            if (_autoTranslateOverlayWindow != null)
+            {
+                if (_autoTranslateOverlayWindow.Visibility == Visibility.Visible)
+                {
+                    _autoTranslateOverlayWindow.Visibility = Visibility.Collapsed;
+                    LogSystem("👁️ Auto-Translate overlay hidden.");
+                }
+                else
+                {
+                    _autoTranslateOverlayWindow.Visibility = Visibility.Visible;
+                    LogSystem("👁️ Auto-Translate overlay shown.");
+                }
+            }
+            else
+            {
+                LogWarning("⚠️ No active Auto-Translate overlay to toggle.");
+            }
         }
 
         private void UpdateAutoTranslateUi(bool isRunning, System.Drawing.Rectangle? rect)
@@ -1461,6 +1540,7 @@ namespace TheOneTranslator.Views
 
         private void LogTranslation(string translated)
         {
+            _lastTranslation = translated;
             var border = new Border
             {
                 Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#152520")),
@@ -1579,17 +1659,22 @@ namespace TheOneTranslator.Views
         }
 
         // ===================== ACTION BUTTONS =====================
-        private void OnCopyLastClicked(object sender, RoutedEventArgs e)
+        public void CopyLastTranslationToClipboard()
         {
             if (!string.IsNullOrEmpty(_lastTranslation))
             {
                 try { Clipboard.SetText(_lastTranslation); } catch { }
-                LogSuccess("Copied last translation to clipboard.");
+                LogSuccess("📋 Copied last translation to clipboard.");
             }
             else
             {
                 LogWarning("⚠️ Nothing to copy yet — translate something first.");
             }
+        }
+
+        private void OnCopyLastClicked(object sender, RoutedEventArgs e)
+        {
+            CopyLastTranslationToClipboard();
         }
 
         private void OnClearLogClicked(object sender, RoutedEventArgs e)
@@ -1646,6 +1731,7 @@ namespace TheOneTranslator.Views
         {
             var dialog = new AppearanceDialog(_configService, () => ApplyTheme()) { Owner = this };
             dialog.ShowDialog();
+            ApplyHotkeys();
         }
 
         private void OnOpenContextSettingsClicked(object sender, RoutedEventArgs e)

@@ -31,8 +31,47 @@ namespace TheOneTranslator.Controls
             public double Phase { get; set; }
         }
 
+        private class RainDrop
+        {
+            public double X { get; set; }
+            public double Y { get; set; }
+            public double Speed { get; set; }
+            public double Length { get; set; }
+            public double Alpha { get; set; }
+            public double Thickness { get; set; }
+            public Color Color { get; set; }
+        }
+
+        private class Ember
+        {
+            public double X { get; set; }
+            public double Y { get; set; }
+            public double Vx { get; set; }
+            public double Vy { get; set; }
+            public double Size { get; set; }
+            public double Alpha { get; set; }
+            public double Phase { get; set; }
+            public Color Color { get; set; }
+        }
+
+        private class Ripple
+        {
+            public double X { get; set; }
+            public double Y { get; set; }
+            public double Radius { get; set; }
+            public double MaxRadius { get; set; }
+            public double Alpha { get; set; }
+            public Color Color { get; set; }
+        }
+
         private readonly List<Particle> _particles = new();
         private readonly List<Star> _stars = new();
+        private readonly List<RainDrop> _rainDrops = new();
+        private readonly List<Ember> _embers = new();
+        private readonly List<Ripple> _ripples = new();
+        private double _lightningTimer = 0;
+        private double _lightningFlash = 0;
+        private readonly List<Point> _lightningPoints = new();
         private readonly Random _rand = new();
 
         private double _animationTime = 0;
@@ -338,6 +377,10 @@ namespace TheOneTranslator.Controls
             _particles.Clear();
             _stars.Clear();
             _palmTrees.Clear();
+            _rainDrops.Clear();
+            _embers.Clear();
+            _ripples.Clear();
+            _lightningFlash = 0;
             _trafficProgress = -1.0;
             InvalidateVisual();
         }
@@ -431,6 +474,20 @@ namespace TheOneTranslator.Controls
                 case "Grid":
                 case "Animated Grid":
                     DrawGrid(dc, w, h);
+                    break;
+                case "Rainy Forest":
+                case "Rain Forest":
+                    DrawRainyForest(dc, w, h);
+                    break;
+                case "Stormy Night":
+                case "Stormy Night (Comfy Home)":
+                case "Comfy Storm":
+                    DrawStormyNight(dc, w, h);
+                    break;
+                case "Cyberpunk Tokyo Rain":
+                case "Cyberpunk Rain":
+                case "Neo Tokyo":
+                    DrawCyberpunkTokyoRain(dc, w, h);
                     break;
                 case "Solid Dark":
                     dc.DrawRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(_theme.Bg ?? "#0F0F1A")), null, new Rect(0, 0, w, h));
@@ -1776,6 +1833,539 @@ namespace TheOneTranslator.Controls
                     _particleBrushCache[brushKey] = brush;
                 }
                 dc.DrawEllipse(brush, null, new Point(p.X, p.Y), p.Size, p.Size);
+            }
+        }
+
+        // ===================== NEW BACKGROUND 1: RAINY FOREST =====================
+        private void DrawRainyForest(DrawingContext dc, double w, double h)
+        {
+            // 1. Lush deep misty forest canopy background gradient
+            var forestSky = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromRgb(2, 10, 7), 0.0),
+                    new GradientStop(Color.FromRgb(6, 24, 17), 0.40),
+                    new GradientStop(Color.FromRgb(10, 38, 27), 0.75),
+                    new GradientStop(Color.FromRgb(4, 16, 12), 1.0)
+                },
+                new Point(0, 0), new Point(0, 1));
+            forestSky.Freeze();
+            dc.DrawRectangle(forestSky, null, new Rect(0, 0, w, h));
+
+            // 2. Distant mountain / pine ridges in atmospheric green fog
+            DrawForestMountains(dc, w, h);
+
+            // 3. Dense pine tree silhouettes
+            DrawPineTrees(dc, w, h);
+
+            // 4. Drifting rolling mist bands
+            DrawForestMist(dc, w, h);
+
+            // 5. Bioluminescent floating fireflies / forest spores
+            DrawForestFireflies(dc, w, h);
+
+            // 6. Angled wind-blown rain streaks & ground ripples
+            DrawRainStreaks(dc, w, h, windAngle: -0.06, speedMin: 14.0, speedMax: 22.0, rainColor: Color.FromRgb(167, 243, 208));
+        }
+
+        private void DrawForestMountains(DrawingContext dc, double w, double h)
+        {
+            double horizon = h * 0.72;
+            var geo = new StreamGeometry();
+            using (var ctx = geo.Open())
+            {
+                ctx.BeginFigure(new Point(0, h), true, true);
+                ctx.LineTo(new Point(0, horizon), true, false);
+
+                double[] peaks = { 0.1, 0.25, 0.45, 0.65, 0.85, 1.0 };
+                double[] heights = { 40, 75, 55, 90, 60, 45 };
+
+                for (int i = 0; i < peaks.Length; i++)
+                {
+                    double peakX = w * peaks[i];
+                    double peakY = horizon - heights[i % heights.Length];
+                    ctx.LineTo(new Point(peakX, peakY), true, false);
+                }
+                ctx.LineTo(new Point(w, h), true, false);
+            }
+            geo.Freeze();
+            var brush = new LinearGradientBrush(Color.FromArgb(160, 8, 32, 23), Color.FromArgb(240, 4, 16, 11), new Point(0, 0), new Point(0, 1));
+            brush.Freeze();
+            dc.DrawGeometry(brush, null, geo);
+        }
+
+        private void DrawPineTrees(DrawingContext dc, double w, double h)
+        {
+            double baseLine = h * 0.94;
+            var treeBrush = new SolidColorBrush(Color.FromRgb(3, 14, 9));
+            treeBrush.Freeze();
+
+            double step = 38.0;
+            for (double x = 0; x <= w + step; x += step)
+            {
+                double seed = Math.Sin(x * 12.9898) * 43758.5453;
+                double randH = 45 + Math.Abs(seed % 55);
+                double treeW = 16 + Math.Abs(seed % 12);
+                double treeTop = baseLine - randH;
+
+                var geo = new StreamGeometry();
+                using (var ctx = geo.Open())
+                {
+                    ctx.BeginFigure(new Point(x, treeTop), true, true);
+                    ctx.LineTo(new Point(x + treeW, baseLine), true, false);
+                    ctx.LineTo(new Point(x - treeW, baseLine), true, false);
+                }
+                geo.Freeze();
+                dc.DrawGeometry(treeBrush, null, geo);
+            }
+        }
+
+        private void DrawForestMist(DrawingContext dc, double w, double h)
+        {
+            double time = _animationTime * 0.4;
+            for (int i = 0; i < 3; i++)
+            {
+                double yCenter = h * (0.60 + i * 0.12);
+                double mistH = h * 0.18;
+                double wave = Math.Sin(time + i * 1.8) * 12.0;
+
+                var mistBrush = new LinearGradientBrush(
+                    new GradientStopCollection
+                    {
+                        new GradientStop(Color.FromArgb(0, 16, 185, 129), 0.0),
+                        new GradientStop(Color.FromArgb((byte)(24 + i * 8), 52, 211, 153), 0.5),
+                        new GradientStop(Color.FromArgb(0, 16, 185, 129), 1.0)
+                    },
+                    new Point(0, 0), new Point(0, 1));
+                mistBrush.Freeze();
+
+                dc.DrawRectangle(mistBrush, null, new Rect(0, yCenter + wave - mistH * 0.5, w, mistH));
+            }
+        }
+
+        private void DrawForestFireflies(DrawingContext dc, double w, double h)
+        {
+            while (_embers.Count < 35)
+            {
+                _embers.Add(new Ember
+                {
+                    X = _rand.NextDouble() * w,
+                    Y = h * 0.4 + _rand.NextDouble() * (h * 0.55),
+                    Vx = (_rand.NextDouble() - 0.5) * 0.6,
+                    Vy = -_rand.NextDouble() * 0.8 - 0.2,
+                    Size = _rand.NextDouble() * 3.2 + 2.0,
+                    Alpha = _rand.NextDouble(),
+                    Phase = _rand.NextDouble() * Math.PI * 2,
+                    Color = _rand.NextDouble() > 0.4 ? Color.FromRgb(52, 211, 153) : Color.FromRgb(251, 191, 36)
+                });
+            }
+
+            for (int i = _embers.Count - 1; i >= 0; i--)
+            {
+                var f = _embers[i];
+                f.X += f.Vx + Math.Sin(_animationTime * 1.4 + f.Phase) * 0.5;
+                f.Y += f.Vy;
+
+                if (f.Y < h * 0.25 || f.X < 0 || f.X > w)
+                {
+                    f.Y = h * 0.95;
+                    f.X = _rand.NextDouble() * w;
+                }
+
+                double pulse = (Math.Sin(_animationTime * 2.5 + f.Phase) * 0.4 + 0.6);
+                byte alpha = (byte)(Math.Clamp(pulse * 230, 0, 255));
+                var brush = new SolidColorBrush(Color.FromArgb(alpha, f.Color.R, f.Color.G, f.Color.B));
+                brush.Freeze();
+                dc.DrawEllipse(brush, null, new Point(f.X, f.Y), f.Size, f.Size);
+            }
+        }
+
+        // ===================== NEW BACKGROUND 2: STORMY NIGHT (COMFY HOME) =====================
+        private void DrawStormyNight(DrawingContext dc, double w, double h)
+        {
+            // 1. Midnight stormy sky
+            var stormSky = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromRgb(4, 5, 14), 0.0),
+                    new GradientStop(Color.FromRgb(10, 11, 26), 0.45),
+                    new GradientStop(Color.FromRgb(18, 16, 38), 0.80),
+                    new GradientStop(Color.FromRgb(12, 10, 24), 1.0)
+                },
+                new Point(0, 0), new Point(0, 1));
+            stormSky.Freeze();
+            dc.DrawRectangle(stormSky, null, new Rect(0, 0, w, h));
+
+            // 2. Distant rolling thunderclouds
+            DrawStormClouds(dc, w, h);
+
+            // 3. Lightning Flash & Bolt System
+            UpdateAndDrawLightning(dc, w, h);
+
+            // 4. Rainy Window Pane & Streaming Droplets
+            DrawRainStreaks(dc, w, h, windAngle: -0.15, speedMin: 18.0, speedMax: 28.0, rainColor: Color.FromRgb(180, 200, 240));
+
+            // 5. Cozy Warm Home Hearth / Fireplace Ambient Glow
+            DrawCozyHearthGlow(dc, w, h);
+
+            // 6. Warm Dancing Fireplace Embers
+            DrawHearthEmbers(dc, w, h);
+        }
+
+        private void DrawStormClouds(DrawingContext dc, double w, double h)
+        {
+            double time = _animationTime * 0.2;
+            for (int i = 0; i < 4; i++)
+            {
+                double cx = (w * (0.2 + i * 0.28) + Math.Sin(time + i) * 30.0) % (w + 200) - 100;
+                double cy = h * (0.15 + (i % 2) * 0.12);
+                var cloudBrush = new RadialGradientBrush(
+                    Color.FromArgb(70, 28, 26, 54),
+                    Color.FromArgb(0, 8, 9, 20));
+                cloudBrush.Freeze();
+                dc.DrawEllipse(cloudBrush, null, new Point(cx, cy), w * 0.4, h * 0.28);
+            }
+        }
+
+        private void UpdateAndDrawLightning(DrawingContext dc, double w, double h)
+        {
+            _lightningTimer += 0.016;
+
+            // Trigger strike every 7 to 11 seconds
+            if (_lightningTimer > 7.5 && _rand.NextDouble() < 0.035)
+            {
+                _lightningTimer = 0;
+                _lightningFlash = 1.0;
+
+                // Build jagged lightning bolt points
+                _lightningPoints.Clear();
+                double startX = w * (0.25 + _rand.NextDouble() * 0.5);
+                double startY = h * 0.04;
+                _lightningPoints.Add(new Point(startX, startY));
+
+                double curX = startX;
+                double curY = startY;
+                int segments = 8 + _rand.Next(5);
+                double yStep = (h * 0.65) / segments;
+
+                for (int s = 0; s < segments; s++)
+                {
+                    curX += (_rand.NextDouble() - 0.5) * (w * 0.09);
+                    curY += yStep;
+                    _lightningPoints.Add(new Point(curX, curY));
+                }
+            }
+
+            // Decay flash
+            _lightningFlash *= 0.86;
+
+            if (_lightningFlash > 0.015)
+            {
+                // Full sky illumination glow
+                byte glowAlpha = (byte)(Math.Clamp(_lightningFlash * 140, 0, 255));
+                var flashBrush = new SolidColorBrush(Color.FromArgb(glowAlpha, 190, 210, 255));
+                flashBrush.Freeze();
+                dc.DrawRectangle(flashBrush, null, new Rect(0, 0, w, h));
+
+                // Draw lightning bolt
+                if (_lightningPoints.Count > 1)
+                {
+                    byte boltAlpha = (byte)(Math.Clamp(_lightningFlash * 255, 0, 255));
+                    var outerPen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(boltAlpha * 0.6), 147, 197, 253)), 5.0);
+                    outerPen.Freeze();
+                    var corePen = new Pen(new SolidColorBrush(Color.FromArgb(boltAlpha, 255, 255, 255)), 1.8);
+                    corePen.Freeze();
+
+                    for (int p = 0; p < _lightningPoints.Count - 1; p++)
+                    {
+                        dc.DrawLine(outerPen, _lightningPoints[p], _lightningPoints[p + 1]);
+                        dc.DrawLine(corePen, _lightningPoints[p], _lightningPoints[p + 1]);
+                    }
+                }
+            }
+        }
+
+        private void DrawCozyHearthGlow(DrawingContext dc, double w, double h)
+        {
+            // Warm fireplace / lamp glow in lower-right corner (inside the cozy home)
+            double flicker = Math.Sin(_animationTime * 5.0) * 0.06 + Math.Cos(_animationTime * 8.2) * 0.04;
+            var hearthGlow = new RadialGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb((byte)(160 + flicker * 40), 245, 158, 11), 0.0),
+                    new GradientStop(Color.FromArgb((byte)(90 + flicker * 30), 234, 88, 12), 0.40),
+                    new GradientStop(Color.FromArgb((byte)(40 + flicker * 15), 180, 83, 9), 0.70),
+                    new GradientStop(Color.FromArgb(0, 180, 83, 9), 1.0)
+                });
+            hearthGlow.Center = new Point(0.95, 0.95);
+            hearthGlow.GradientOrigin = new Point(0.95, 0.95);
+            hearthGlow.RadiusX = 0.65;
+            hearthGlow.RadiusY = 0.65;
+            hearthGlow.Freeze();
+            dc.DrawRectangle(hearthGlow, null, new Rect(0, 0, w, h));
+
+            // Subtle warm candlelight corner on bottom-left
+            var candleGlow = new RadialGradientBrush(
+                Color.FromArgb(60, 251, 191, 36),
+                Color.FromArgb(0, 251, 191, 36));
+            candleGlow.Center = new Point(0.05, 0.95);
+            candleGlow.GradientOrigin = new Point(0.05, 0.95);
+            candleGlow.RadiusX = 0.40;
+            candleGlow.RadiusY = 0.40;
+            candleGlow.Freeze();
+            dc.DrawRectangle(candleGlow, null, new Rect(0, 0, w, h));
+        }
+
+        private void DrawHearthEmbers(DrawingContext dc, double w, double h)
+        {
+            while (_embers.Count < 30)
+            {
+                _embers.Add(new Ember
+                {
+                    X = w * (0.75 + _rand.NextDouble() * 0.25),
+                    Y = h * (0.85 + _rand.NextDouble() * 0.15),
+                    Vx = -(_rand.NextDouble() * 0.8 + 0.2),
+                    Vy = -(_rand.NextDouble() * 1.5 + 0.5),
+                    Size = _rand.NextDouble() * 3.5 + 1.5,
+                    Alpha = _rand.NextDouble(),
+                    Phase = _rand.NextDouble() * Math.PI * 2,
+                    Color = _rand.NextDouble() > 0.5 ? Color.FromRgb(245, 158, 11) : Color.FromRgb(239, 68, 68)
+                });
+            }
+
+            for (int i = _embers.Count - 1; i >= 0; i--)
+            {
+                var e = _embers[i];
+                e.X += e.Vx + Math.Sin(_animationTime * 2.0 + e.Phase) * 0.4;
+                e.Y += e.Vy;
+                e.Alpha -= 0.007;
+
+                if (e.Alpha <= 0 || e.Y < h * 0.4 || e.X < 0)
+                {
+                    e.X = w * (0.78 + _rand.NextDouble() * 0.22);
+                    e.Y = h * (0.88 + _rand.NextDouble() * 0.12);
+                    e.Alpha = 0.8 + _rand.NextDouble() * 0.2;
+                }
+
+                byte a = (byte)(Math.Clamp(e.Alpha * 240, 0, 255));
+                var brush = new SolidColorBrush(Color.FromArgb(a, e.Color.R, e.Color.G, e.Color.B));
+                brush.Freeze();
+                dc.DrawEllipse(brush, null, new Point(e.X, e.Y), e.Size, e.Size);
+            }
+        }
+
+        // ===================== NEW BACKGROUND 3: CYBERPUNK TOKYO RAIN =====================
+        private void DrawCyberpunkTokyoRain(DrawingContext dc, double w, double h)
+        {
+            // 1. Neo-Tokyo Cyber Sky
+            var cyberSky = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromRgb(3, 4, 14), 0.0),
+                    new GradientStop(Color.FromRgb(9, 10, 30), 0.45),
+                    new GradientStop(Color.FromRgb(15, 12, 42), 0.72),
+                    new GradientStop(Color.FromRgb(6, 7, 18), 1.0)
+                },
+                new Point(0, 0), new Point(0, 1));
+            cyberSky.Freeze();
+            dc.DrawRectangle(cyberSky, null, new Rect(0, 0, w, h));
+
+            // 2. Skyscraper skyline silhouettes with lit window matrices
+            DrawCyberCitySkyline(dc, w, h);
+
+            // 3. Glowing neon holographic signs & billboards
+            DrawNeonBillboards(dc, w, h);
+
+            // 4. Wet asphalt mirror reflections on the street
+            DrawWetStreetReflections(dc, w, h);
+
+            // 5. Diagonal neon-illuminated rain streaks
+            DrawRainStreaks(dc, w, h, windAngle: -0.12, speedMin: 16.0, speedMax: 25.0, rainColor: Color.FromRgb(236, 72, 153));
+        }
+
+        private void DrawCyberCitySkyline(DrawingContext dc, double w, double h)
+        {
+            double horizon = h * 0.72;
+            var towerBrush = new SolidColorBrush(Color.FromRgb(8, 9, 24));
+            towerBrush.Freeze();
+
+            double[] towerWidths = { 55, 75, 45, 85, 60, 95, 50, 70, 80, 65 };
+            double[] towerHeights = { 140, 210, 170, 250, 180, 220, 150, 240, 190, 160 };
+
+            double curX = 0;
+            int idx = 0;
+            while (curX < w + 60)
+            {
+                double tw = towerWidths[idx % towerWidths.Length];
+                double th = towerHeights[idx % towerHeights.Length];
+                double topY = horizon - th;
+
+                dc.DrawRectangle(towerBrush, null, new Rect(curX, topY, tw, th + 50));
+
+                // Red aircraft warning beacon on top of tall towers
+                if (th > 180)
+                {
+                    double blink = Math.Sin(_animationTime * 5.0 + idx);
+                    if (blink > 0.1)
+                    {
+                        var beaconBrush = new SolidColorBrush(Color.FromRgb(239, 68, 68));
+                        beaconBrush.Freeze();
+                        dc.DrawEllipse(beaconBrush, null, new Point(curX + tw * 0.5, topY - 3), 2.5, 2.5);
+                    }
+                }
+
+                // Grid of illuminated windows
+                for (double wy = topY + 15; wy < horizon - 20; wy += 14)
+                {
+                    for (double wx = curX + 8; wx < curX + tw - 8; wx += 11)
+                    {
+                        double lit = Math.Sin(wx * 37.1 + wy * 19.3);
+                        if (lit > 0.45)
+                        {
+                            Color winColor = lit > 0.8 ? Color.FromRgb(6, 182, 212) : (lit > 0.65 ? Color.FromRgb(251, 191, 36) : Color.FromRgb(236, 72, 153));
+                            var winBrush = new SolidColorBrush(Color.FromArgb(180, winColor.R, winColor.G, winColor.B));
+                            winBrush.Freeze();
+                            dc.DrawRectangle(winBrush, null, new Rect(wx, wy, 4, 6));
+                        }
+                    }
+                }
+
+                curX += tw + 4;
+                idx++;
+            }
+        }
+
+        private void DrawNeonBillboards(DrawingContext dc, double w, double h)
+        {
+            double horizon = h * 0.72;
+
+            // Billboard 1: Neon Magenta / Hot Pink billboard
+            double b1X = w * 0.18;
+            double b1Y = horizon - 190;
+            var pinkPen = new Pen(new SolidColorBrush(Color.FromRgb(236, 72, 153)), 2.5);
+            pinkPen.Freeze();
+            var pinkGlow = new RadialGradientBrush(Color.FromArgb(120, 236, 72, 153), Color.FromArgb(0, 236, 72, 153));
+            pinkGlow.Freeze();
+            dc.DrawRectangle(pinkGlow, null, new Rect(b1X - 20, b1Y - 15, 100, 70));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(200, 15, 12, 35)), pinkPen, new Rect(b1X, b1Y, 60, 40));
+
+            // Billboard 2: Holographic Cyan Prism Beacon
+            double b2X = w * 0.70;
+            double b2Y = horizon - 220;
+            var cyanPen = new Pen(new SolidColorBrush(Color.FromRgb(6, 182, 212)), 2.0);
+            cyanPen.Freeze();
+            var cyanGlow = new RadialGradientBrush(Color.FromArgb(110, 6, 182, 212), Color.FromArgb(0, 6, 182, 212));
+            cyanGlow.Freeze();
+            dc.DrawRectangle(cyanGlow, null, new Rect(b2X - 25, b2Y - 20, 110, 80));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(190, 8, 20, 40)), cyanPen, new Rect(b2X, b2Y, 60, 36));
+        }
+
+        private void DrawWetStreetReflections(DrawingContext dc, double w, double h)
+        {
+            double streetTop = h * 0.72;
+            double streetH = h - streetTop;
+
+            // Dark wet asphalt base
+            var asphalt = new LinearGradientBrush(
+                Color.FromRgb(10, 11, 26),
+                Color.FromRgb(5, 6, 14),
+                new Point(0, 0), new Point(0, 1));
+            asphalt.Freeze();
+            dc.DrawRectangle(asphalt, null, new Rect(0, streetTop, w, streetH));
+
+            // Neon puddles reflecting pink and cyan light with watery shimmer
+            double shimmer = Math.Sin(_animationTime * 3.0) * 4.0;
+
+            // Pink reflection streak
+            var pinkReflect = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(90, 236, 72, 153), 0.0),
+                    new GradientStop(Color.FromArgb(40, 236, 72, 153), 0.5),
+                    new GradientStop(Color.FromArgb(0, 236, 72, 153), 1.0)
+                },
+                new Point(0, 0), new Point(0, 1));
+            pinkReflect.Freeze();
+            dc.DrawRectangle(pinkReflect, null, new Rect(w * 0.17 + shimmer, streetTop + 2, 70, streetH * 0.75));
+
+            // Cyan reflection streak
+            var cyanReflect = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop(Color.FromArgb(90, 6, 182, 212), 0.0),
+                    new GradientStop(Color.FromArgb(40, 6, 182, 212), 0.5),
+                    new GradientStop(Color.FromArgb(0, 6, 182, 212), 1.0)
+                },
+                new Point(0, 0), new Point(0, 1));
+            cyanReflect.Freeze();
+            dc.DrawRectangle(cyanReflect, null, new Rect(w * 0.69 - shimmer, streetTop + 2, 75, streetH * 0.8));
+        }
+
+        // Shared dynamic rain streak drawing
+        private void DrawRainStreaks(DrawingContext dc, double w, double h, double windAngle, double speedMin, double speedMax, Color rainColor)
+        {
+            int maxDrops = 130;
+            while (_rainDrops.Count < maxDrops)
+            {
+                _rainDrops.Add(new RainDrop
+                {
+                    X = _rand.NextDouble() * (w + 150) - 50,
+                    Y = _rand.NextDouble() * h,
+                    Speed = speedMin + _rand.NextDouble() * (speedMax - speedMin),
+                    Length = 14 + _rand.NextDouble() * 18,
+                    Alpha = 0.25 + _rand.NextDouble() * 0.5,
+                    Thickness = 1.0 + _rand.NextDouble() * 0.8,
+                    Color = rainColor
+                });
+            }
+
+            for (int i = 0; i < _rainDrops.Count; i++)
+            {
+                var drop = _rainDrops[i];
+                drop.X += windAngle * drop.Speed;
+                drop.Y += drop.Speed;
+
+                if (drop.Y > h)
+                {
+                    drop.Y = -20;
+                    drop.X = _rand.NextDouble() * (w + 150) - 50;
+
+                    // Spawn ripple near bottom
+                    if (_rand.NextDouble() > 0.65 && _ripples.Count < 20)
+                    {
+                        _ripples.Add(new Ripple
+                        {
+                            X = drop.X,
+                            Y = h * 0.88 + _rand.NextDouble() * (h * 0.11),
+                            Radius = 1.0,
+                            MaxRadius = 6.0 + _rand.NextDouble() * 10.0,
+                            Alpha = 0.5,
+                            Color = rainColor
+                        });
+                    }
+                }
+
+                byte a = (byte)(Math.Clamp(drop.Alpha * 255, 0, 255));
+                var pen = new Pen(new SolidColorBrush(Color.FromArgb(a, drop.Color.R, drop.Color.G, drop.Color.B)), drop.Thickness);
+                pen.Freeze();
+                dc.DrawLine(pen, new Point(drop.X, drop.Y), new Point(drop.X + windAngle * drop.Length, drop.Y + drop.Length));
+            }
+
+            // Draw expanding ripples
+            for (int r = _ripples.Count - 1; r >= 0; r--)
+            {
+                var rip = _ripples[r];
+                rip.Radius += 0.45;
+                rip.Alpha -= 0.025;
+                if (rip.Alpha <= 0 || rip.Radius >= rip.MaxRadius)
+                {
+                    _ripples.RemoveAt(r);
+                    continue;
+                }
+                byte ra = (byte)(Math.Clamp(rip.Alpha * 200, 0, 255));
+                var ripPen = new Pen(new SolidColorBrush(Color.FromArgb(ra, rip.Color.R, rip.Color.G, rip.Color.B)), 1.0);
+                ripPen.Freeze();
+                dc.DrawEllipse(null, ripPen, new Point(rip.X, rip.Y), rip.Radius * 2.0, rip.Radius * 0.7);
             }
         }
     }

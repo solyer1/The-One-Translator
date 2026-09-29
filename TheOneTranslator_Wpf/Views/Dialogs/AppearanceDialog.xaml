@@ -233,6 +233,9 @@
                         <TextBlock Text="Background Preset" FontWeight="SemiBold" FontSize="12" Foreground="#00E5A0" Margin="0,0,0,6"/>
                         <ComboBox x:Name="PresetComboBox" SelectionChanged="OnPresetChanged" Margin="0,0,0,8"/>
 
+                        <!-- Auto-adapt Theme Colors to Scenery -->
+                        <CheckBox x:Name="AutoAdaptThemeColorsCheckBox" Content="Auto-adapt whole app color scheme to selected background" IsChecked="True" Foreground="#E8E8F0" Margin="0,0,0,12" ToolTip="When checked, switching backgrounds will dynamically synchronize all app buttons, glowing titlebars, cards, and accent highlights!"/>
+
                         <!-- Preset Action Buttons -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                             <Button Content="+ Add Custom Style" Click="OnAddCustomStyleClicked" Style="{StaticResource ModernBtn}" Background="#0369A1" Margin="0,0,8,0"/>
@@ -473,19 +476,59 @@
                         <TextBlock Text="Click a button to re-bind that key. Press your new key combo when prompted." Foreground="#8888AA" FontSize="11" Margin="0,0,0,16"/>
 
                         <!-- Translate Hotkey Row -->
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Translate Hotkey (Snip Screen):" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Snip Screen &amp; Translate:" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
                             <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
                                 <TextBlock x:Name="TranslateHotkeyLabel" Text="CTRL+SHIFT+S" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
                             </Border>
                             <Button Grid.Column="2" Content="Change..." Click="OnChangeTranslateHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
                         </Grid>
 
+                        <!-- Auto-Translate Toggle Row -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Toggle Live Auto-Translate:" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                <TextBlock x:Name="AutoTranslateHotkeyLabel" Text="CTRL+SHIFT+A" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+                            <Button Grid.Column="2" Content="Change..." Click="OnChangeAutoTranslateHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
+                        <!-- Manga Studio Row -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Open Manga Studio:" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                <TextBlock x:Name="MangaStudioHotkeyLabel" Text="CTRL+SHIFT+M" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+                            <Button Grid.Column="2" Content="Change..." Click="OnChangeMangaStudioHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
+                        <!-- Toggle Overlay Row -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Show / Hide Live Overlay:" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                <TextBlock x:Name="ToggleOverlayHotkeyLabel" Text="CTRL+SHIFT+H" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+                            <Button Grid.Column="2" Content="Change..." Click="OnChangeToggleOverlayHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
+                        <!-- Copy Last Translation Row -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Copy Last Translation:" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
+                                <TextBlock x:Name="CopyTranslationHotkeyLabel" Text="CTRL+SHIFT+C" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            </Border>
+                            <Button Grid.Column="2" Content="Change..." Click="OnChangeCopyTranslationHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+                        </Grid>
+
                         <!-- Mark Key Row -->
                         <Grid Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Mark Key (Region Select):" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="130"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Region Mark Key (Quick Pick):" VerticalAlignment="Center" Foreground="#8888AA" FontSize="12"/>
                             <Border Grid.Column="1" Background="#252545" CornerRadius="4" Padding="8,4" Margin="0,0,8,0">
                                 <TextBlock x:Name="MarkKeyLabel" Text="O" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Center"/>
                             </Border>

@@ -162,6 +162,9 @@ namespace TheOneTranslator.Models
         [JsonPropertyName("bg_card_opacity")]
         public double BgCardOpacity { get; set; } = 0.72;
 
+        [JsonPropertyName("auto_adapt_theme_colors")]
+        public bool AutoAdaptThemeColors { get; set; } = true;
+
         [JsonPropertyName("last_language")]
         public string LastLanguage { get; set; } = "English";
 
@@ -181,10 +184,143 @@ namespace TheOneTranslator.Models
         public int LogFontSize { get; set; } = 10;
     }
 
+    public static class ThemePaletteHelper
+    {
+        public static void ApplyPresetPalette(ThemeSettings theme, string preset)
+        {
+            switch (preset)
+            {
+                case "Rainy Forest":
+                case "Rain Forest":
+                    theme.Bg = "#05130E";
+                    theme.Bg2 = "#0C241B";
+                    theme.Bg3 = "#123628";
+                    theme.Accent = "#10B981";
+                    theme.Accent2 = "#059669";
+                    theme.AccentColor2 = "#34D399";
+                    theme.InputBg = "#030C09";
+                    theme.Fg = "#ECFDF5";
+                    theme.Fg2 = "#6EE7B7";
+                    theme.Green = "#10B981";
+                    theme.Yellow = "#FBBF24";
+                    theme.Blue = "#34D399";
+                    break;
+
+                case "Stormy Night":
+                case "Stormy Night (Comfy Home)":
+                case "Comfy Storm":
+                    theme.Bg = "#0A0B16";
+                    theme.Bg2 = "#161528";
+                    theme.Bg3 = "#241E3A";
+                    theme.Accent = "#F59E0B";
+                    theme.Accent2 = "#D97706";
+                    theme.AccentColor2 = "#EF4444";
+                    theme.InputBg = "#080811";
+                    theme.Fg = "#FFFBEB";
+                    theme.Fg2 = "#FCD34D";
+                    theme.Green = "#10B981";
+                    theme.Yellow = "#F59E0B";
+                    theme.Blue = "#60A5FA";
+                    break;
+
+                case "Cyberpunk Tokyo Rain":
+                case "Cyberpunk Rain":
+                case "Neo Tokyo":
+                    theme.Bg = "#070814";
+                    theme.Bg2 = "#101229";
+                    theme.Bg3 = "#1B1D42";
+                    theme.Accent = "#EC4899";
+                    theme.Accent2 = "#DB2777";
+                    theme.AccentColor2 = "#06B6D4";
+                    theme.InputBg = "#05060E";
+                    theme.Fg = "#FDF2F8";
+                    theme.Fg2 = "#38BDF8";
+                    theme.Green = "#06B6D4";
+                    theme.Yellow = "#F43F5E";
+                    theme.Blue = "#8B5CF6";
+                    break;
+
+                case "Vaporwave":
+                    theme.Bg = "#0D0221";
+                    theme.Bg2 = "#1D0538";
+                    theme.Bg3 = "#2E0854";
+                    theme.Accent = "#FF2A85";
+                    theme.Accent2 = "#C8005A";
+                    theme.AccentColor2 = "#00F0FF";
+                    theme.InputBg = "#080114";
+                    theme.Fg = "#FFE4F3";
+                    theme.Fg2 = "#00F0FF";
+                    theme.Green = "#00F0FF";
+                    theme.Yellow = "#FFB800";
+                    theme.Blue = "#9D4EDD";
+                    break;
+
+                case "Aurora Borealis":
+                    theme.Bg = "#030A14";
+                    theme.Bg2 = "#071C2B";
+                    theme.Bg3 = "#0D2C3F";
+                    theme.Accent = "#00E5A0";
+                    theme.Accent2 = "#00B880";
+                    theme.AccentColor2 = "#5BC0EB";
+                    theme.InputBg = "#02070D";
+                    theme.Fg = "#E0F7FA";
+                    theme.Fg2 = "#80DEEA";
+                    theme.Green = "#00E5A0";
+                    theme.Yellow = "#FFE66D";
+                    theme.Blue = "#5BC0EB";
+                    break;
+
+                case "Sound Wave":
+                    theme.Bg = "#0A0A1E";
+                    theme.Bg2 = "#141432";
+                    theme.Bg3 = "#1E1E46";
+                    theme.Accent = "#7928CA";
+                    theme.Accent2 = "#6020A0";
+                    theme.AccentColor2 = "#0070F3";
+                    theme.InputBg = "#060614";
+                    theme.Fg = "#F5F5FA";
+                    theme.Fg2 = "#9E9EB8";
+                    theme.Green = "#00E5A0";
+                    theme.Yellow = "#FFD166";
+                    theme.Blue = "#0070F3";
+                    break;
+
+                case "Deep Space":
+                default:
+                    theme.Bg = "#0F0F1A";
+                    theme.Bg2 = "#1A1A2E";
+                    theme.Bg3 = "#16213E";
+                    theme.Accent = "#6C63FF";
+                    theme.Accent2 = "#5A52E0";
+                    theme.AccentColor2 = "#00E5A0";
+                    theme.InputBg = "#0A0A14";
+                    theme.Fg = "#E8E8F0";
+                    theme.Fg2 = "#8888AA";
+                    theme.Green = "#00E5A0";
+                    theme.Red = "#FF5F6D";
+                    theme.Yellow = "#FFD166";
+                    theme.Blue = "#5BC0EB";
+                    break;
+            }
+        }
+    }
+
     public class AppConfig
     {
         [JsonPropertyName("translate_hotkey")]
         public string TranslateHotkey { get; set; } = "Ctrl+Shift+S";
+
+        [JsonPropertyName("auto_translate_hotkey")]
+        public string AutoTranslateHotkey { get; set; } = "Ctrl+Shift+A";
+
+        [JsonPropertyName("manga_studio_hotkey")]
+        public string MangaStudioHotkey { get; set; } = "Ctrl+Shift+M";
+
+        [JsonPropertyName("toggle_overlay_hotkey")]
+        public string ToggleOverlayHotkey { get; set; } = "Ctrl+Shift+H";
+
+        [JsonPropertyName("copy_translation_hotkey")]
+        public string CopyTranslationHotkey { get; set; } = "Ctrl+Shift+C";
 
         [JsonPropertyName("mark_key")]
         public string MarkKey { get; set; } = "o";

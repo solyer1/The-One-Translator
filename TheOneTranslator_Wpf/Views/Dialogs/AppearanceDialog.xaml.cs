@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using TheOneTranslator.Models;
 using TheOneTranslator.Services;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
@@ -23,7 +24,7 @@ namespace TheOneTranslator.Views.Dialogs
 
         private static readonly string[] BuiltinPresets = new[]
         {
-            "Deep Space", "Vaporwave", "Sound Wave", "Aurora Borealis", "Grid", "Solid Dark", "Solid Gradient"
+            "Deep Space", "Rainy Forest", "Stormy Night", "Cyberpunk Tokyo Rain", "Vaporwave", "Sound Wave", "Aurora Borealis", "Grid", "Solid Dark", "Solid Gradient"
         };
 
         private static readonly string[] DefaultMonoFonts = new[]
@@ -63,11 +64,9 @@ namespace TheOneTranslator.Views.Dialogs
             _colorControls["blue"] = (SwatchBlue, BoxBlue);
         }
 
-        private void LoadSettings()
+        private void LoadColorSettingsIntoUi()
         {
             var theme = _configService.Config.Theme;
-
-            // 1. Colors
             SetColorField("bg", theme.Bg ?? "#0F0F1A");
             SetColorField("bg2", theme.Bg2 ?? "#1A1A2E");
             SetColorField("bg3", theme.Bg3 ?? "#16213E");
@@ -81,8 +80,21 @@ namespace TheOneTranslator.Views.Dialogs
             SetColorField("yellow", theme.Yellow ?? "#FFD166");
             SetColorField("blue", theme.Blue ?? "#5BC0EB");
 
+            BoxAccentColor2.Text = theme.AccentColor2 ?? "#00E5A0";
+            UpdateSingleSwatch(SwatchAccentColor2, BoxAccentColor2.Text);
+            UpdateGradientPreview();
+        }
+
+        private void LoadSettings()
+        {
+            var theme = _configService.Config.Theme;
+
+            // 1. Colors
+            LoadColorSettingsIntoUi();
+
             // 2. Background
             ReloadPresetsList();
+            AutoAdaptThemeColorsCheckBox.IsChecked = theme.AutoAdaptThemeColors;
             CustomBgEnabledCheckBox.IsChecked = theme.CustomBgEnabled;
             CustomBgGradientCheckBox.IsChecked = theme.CustomBgGradient;
             BoxCustomBgStart.Text = theme.CustomBgStart ?? "#050510";
@@ -131,6 +143,10 @@ namespace TheOneTranslator.Views.Dialogs
 
             // 7. Hotkeys
             TranslateHotkeyLabel.Text = _configService.Config.TranslateHotkey.ToUpperInvariant();
+            AutoTranslateHotkeyLabel.Text = _configService.Config.AutoTranslateHotkey.ToUpperInvariant();
+            MangaStudioHotkeyLabel.Text = _configService.Config.MangaStudioHotkey.ToUpperInvariant();
+            ToggleOverlayHotkeyLabel.Text = _configService.Config.ToggleOverlayHotkey.ToUpperInvariant();
+            CopyTranslationHotkeyLabel.Text = _configService.Config.CopyTranslationHotkey.ToUpperInvariant();
             MarkKeyLabel.Text = _configService.Config.MarkKey.ToUpperInvariant();
         }
 
@@ -295,6 +311,12 @@ namespace TheOneTranslator.Views.Dialogs
             if (PresetComboBox.SelectedItem is string preset)
             {
                 _configService.Config.Theme.BackgroundPreset = preset;
+                if (AutoAdaptThemeColorsCheckBox.IsChecked == true)
+                {
+                    ThemePaletteHelper.ApplyPresetPalette(_configService.Config.Theme, preset);
+                    LoadColorSettingsIntoUi();
+                }
+                _configService.SaveConfig();
                 _onThemeUpdated?.Invoke();
             }
         }
@@ -379,6 +401,7 @@ namespace TheOneTranslator.Views.Dialogs
         {
             var theme = _configService.Config.Theme;
             theme.BackgroundPreset = PresetComboBox.SelectedItem as string ?? "Deep Space";
+            theme.AutoAdaptThemeColors = AutoAdaptThemeColorsCheckBox.IsChecked == true;
             theme.CustomBgEnabled = CustomBgEnabledCheckBox.IsChecked == true;
             theme.CustomBgGradient = CustomBgGradientCheckBox.IsChecked == true;
             theme.CustomBgStart = BoxCustomBgStart.Text.Trim();
@@ -655,6 +678,46 @@ namespace TheOneTranslator.Views.Dialogs
             }
         }
 
+        private void OnChangeAutoTranslateHotkeyClicked(object sender, RoutedEventArgs e)
+        {
+            var dlg = new HotkeyRecorderDialog(_configService.Config.AutoTranslateHotkey) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _configService.Config.AutoTranslateHotkey = dlg.RecordedHotkey;
+                AutoTranslateHotkeyLabel.Text = dlg.RecordedHotkey.ToUpperInvariant();
+            }
+        }
+
+        private void OnChangeMangaStudioHotkeyClicked(object sender, RoutedEventArgs e)
+        {
+            var dlg = new HotkeyRecorderDialog(_configService.Config.MangaStudioHotkey) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _configService.Config.MangaStudioHotkey = dlg.RecordedHotkey;
+                MangaStudioHotkeyLabel.Text = dlg.RecordedHotkey.ToUpperInvariant();
+            }
+        }
+
+        private void OnChangeToggleOverlayHotkeyClicked(object sender, RoutedEventArgs e)
+        {
+            var dlg = new HotkeyRecorderDialog(_configService.Config.ToggleOverlayHotkey) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _configService.Config.ToggleOverlayHotkey = dlg.RecordedHotkey;
+                ToggleOverlayHotkeyLabel.Text = dlg.RecordedHotkey.ToUpperInvariant();
+            }
+        }
+
+        private void OnChangeCopyTranslationHotkeyClicked(object sender, RoutedEventArgs e)
+        {
+            var dlg = new HotkeyRecorderDialog(_configService.Config.CopyTranslationHotkey) { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                _configService.Config.CopyTranslationHotkey = dlg.RecordedHotkey;
+                CopyTranslationHotkeyLabel.Text = dlg.RecordedHotkey.ToUpperInvariant();
+            }
+        }
+
         private void OnChangeMarkKeyClicked(object sender, RoutedEventArgs e)
         {
             var dlg = new HotkeyRecorderDialog(_configService.Config.MarkKey) { Owner = this };
@@ -668,9 +731,19 @@ namespace TheOneTranslator.Views.Dialogs
         private void OnResetHotkeysClicked(object sender, RoutedEventArgs e)
         {
             _configService.Config.TranslateHotkey = "Ctrl+Shift+S";
+            _configService.Config.AutoTranslateHotkey = "Ctrl+Shift+A";
+            _configService.Config.MangaStudioHotkey = "Ctrl+Shift+M";
+            _configService.Config.ToggleOverlayHotkey = "Ctrl+Shift+H";
+            _configService.Config.CopyTranslationHotkey = "Ctrl+Shift+C";
             _configService.Config.MarkKey = "o";
+
             TranslateHotkeyLabel.Text = "CTRL+SHIFT+S";
+            AutoTranslateHotkeyLabel.Text = "CTRL+SHIFT+A";
+            MangaStudioHotkeyLabel.Text = "CTRL+SHIFT+M";
+            ToggleOverlayHotkeyLabel.Text = "CTRL+SHIFT+H";
+            CopyTranslationHotkeyLabel.Text = "CTRL+SHIFT+C";
             MarkKeyLabel.Text = "O";
+
             _configService.SaveConfig();
             _onThemeUpdated?.Invoke();
         }
