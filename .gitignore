@@ -36,6 +36,14 @@ target.png
 *.tmp
 *.bak
 
+# Build output directories
+Dropping/
+Installer_Output/
+Publish_SelfContained/
+
+# Large binary installers (use GitHub Releases instead)
+docs/*.exe
+
 # Windows thumbnail caches
 Thumbs.db
 ehthumbs.db

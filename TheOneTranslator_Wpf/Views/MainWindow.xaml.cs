@@ -72,8 +72,19 @@ namespace TheOneTranslator.Views
             LoadUiFromConfig();
             ApplyMode(_currentMode);
 
-            LogSystem("The One Translator v.4 (.NET 10 WPF Edition) Ready.");
+            LogSystem("The One Translator v.5 (.NET 10 WPF Edition) Ready.");
             LogSystem($"Press [{_configService.Config.TranslateHotkey.ToUpperInvariant()}] to snip and translate anywhere on screen.");
+
+
+            if (App.InitialImageFiles.Count > 0)
+            {
+                var filesToOpen = App.InitialImageFiles.ToList();
+                App.InitialImageFiles.Clear();
+                Dispatcher.InvokeAsync(() =>
+                {
+                    OpenImageLensStudio(filesToOpen);
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
         }
 
         private void ApplyTheme()
@@ -1378,12 +1389,20 @@ namespace TheOneTranslator.Views
                 _imageLensWindow.AddImageFiles(initialFiles);
             }
 
+            if (this.WindowState == WindowState.Minimized)
+            {
+                this.WindowState = WindowState.Normal;
+            }
+
             _imageLensWindow.Show();
             if (_imageLensWindow.WindowState == WindowState.Minimized)
             {
                 _imageLensWindow.WindowState = WindowState.Normal;
             }
             _imageLensWindow.Activate();
+            _imageLensWindow.Topmost = true;
+            _imageLensWindow.Topmost = false;
+            _imageLensWindow.Focus();
             return _imageLensWindow;
         }
 
