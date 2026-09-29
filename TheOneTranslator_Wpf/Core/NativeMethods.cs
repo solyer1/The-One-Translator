@@ -209,6 +209,41 @@ namespace TheOneTranslator.Core
             catch { }
         }
 
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmFlush();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsIconic(IntPtr hWnd);
+
+        public const int SW_RESTORE = 9;
+
+        public static void BringExistingInstanceToForeground(string processName)
+        {
+            try
+            {
+                var current = System.Diagnostics.Process.GetCurrentProcess();
+                var processes = System.Diagnostics.Process.GetProcessesByName(processName);
+                foreach (var p in processes)
+                {
+                    if (p.Id != current.Id && p.MainWindowHandle != IntPtr.Zero)
+                    {
+                        if (IsIconic(p.MainWindowHandle))
+                        {
+                            ShowWindow(p.MainWindowHandle, SW_RESTORE);
+                        }
+                        SetForegroundWindow(p.MainWindowHandle);
+                        break;
+                    }
+                }
+            }
+            catch { }
+        }
+
         public static void AllowCapture(IntPtr hwnd)
         {
             try

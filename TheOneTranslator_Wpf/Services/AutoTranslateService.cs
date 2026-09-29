@@ -174,6 +174,9 @@ namespace TheOneTranslator.Services
 
                         var activeBmp = settledBmp ?? capturedBmp;
 
+                        // Lock visual baseline to the clean settled frame currently being translated
+                        _lastFrameSamples = ComputeThumbnailSamples(activeBmp);
+
                         // Measure background luminance for Auto Smart Inpaint (light manga page vs dark game HUD)
                         try
                         {
@@ -267,6 +270,14 @@ namespace TheOneTranslator.Services
                                     TranslationCompleted?.Invoke(combinedOriginal, combinedTranslation);
                                     SegmentsUpdated?.Invoke(visionSegments);
                                 }
+                                else
+                                {
+                                    // New scene/page has no speech bubbles. Cleanly clear previous bubbles.
+                                    _lastRecognizedText = "";
+                                    _lastTranslatedText = "";
+                                    TranslationCompleted?.Invoke("", "");
+                                    SegmentsUpdated?.Invoke(new List<OcrTextSegment>());
+                                }
                             }
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex)
@@ -329,6 +340,14 @@ namespace TheOneTranslator.Services
                                 TranslationCompleted?.Invoke(combinedText, joinedTranslation);
                                 SegmentsUpdated?.Invoke(translatedSegments);
                                 StatusChanged?.Invoke("MONITORING");
+                            }
+                            else
+                            {
+                                // Cleanly clear old speech bubbles when no text exists on this page
+                                _lastRecognizedText = "";
+                                _lastTranslatedText = "";
+                                TranslationCompleted?.Invoke("", "");
+                                SegmentsUpdated?.Invoke(new List<OcrTextSegment>());
                             }
                         }
                     }
@@ -535,11 +554,11 @@ namespace TheOneTranslator.Services
             return false;
         }
 
-        private bool HasVisualChanged(Bitmap bmp)
+        private byte[] ComputeThumbnailSamples(Bitmap bmp)
         {
             const int thumbW = 24;
             const int thumbH = 24;
-            byte[] currentSamples = new byte[thumbW * thumbH];
+            byte[] samples = new byte[thumbW * thumbH];
 
             using (var thumb = new Bitmap(thumbW, thumbH, PixelFormat.Format32bppArgb))
             using (var g = Graphics.FromImage(thumb))
@@ -553,10 +572,16 @@ namespace TheOneTranslator.Services
                     {
                         var col = thumb.GetPixel(x, y);
                         // Convert to grayscale intensity
-                        currentSamples[y * thumbW + x] = (byte)((col.R * 30 + col.G * 59 + col.B * 11) / 100);
+                        samples[y * thumbW + x] = (byte)((col.R * 30 + col.G * 59 + col.B * 11) / 100);
                     }
                 }
             }
+            return samples;
+        }
+
+        private bool HasVisualChanged(Bitmap bmp)
+        {
+            byte[] currentSamples = ComputeThumbnailSamples(bmp);
 
             if (_lastFrameSamples == null || _lastFrameSamples.Length != currentSamples.Length)
             {
@@ -570,14 +595,17 @@ namespace TheOneTranslator.Services
             {
                 int delta = Math.Abs(currentSamples[i] - _lastFrameSamples[i]);
                 totalDelta += delta;
-                if (delta > 8) diffCount++;
+                if (delta > 10) diffCount++;
             }
 
-            _lastFrameSamples = currentSamples;
-
-            // If more than 3% of sampled pixels changed or average delta > 2
+            // Require at least 4.5% of pixels to differ significantly or average intensity shift > 3.0
             double avgDelta = (double)totalDelta / currentSamples.Length;
-            return diffCount > (currentSamples.Length * 0.03) || avgDelta > 2.0;
+            bool changed = diffCount > (currentSamples.Length * 0.045) || avgDelta > 3.0;
+            if (changed)
+            {
+                _lastFrameSamples = currentSamples;
+            }
+            return changed;
         }
 
         private static string NormalizeText(string text)

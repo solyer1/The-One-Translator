@@ -227,7 +227,15 @@ namespace TheOneTranslator.Views
         {
             Dispatcher.Invoke(() =>
             {
-                if (_lastSegments != null && _lastSegments.Count > 0 && segments != null)
+                if (segments == null || segments.Count == 0)
+                {
+                    _lastSegments = new List<OcrTextSegment>();
+                    _lastDirectTranslation = "";
+                    RenderLensSegments();
+                    return;
+                }
+
+                if (_lastSegments != null && _lastSegments.Count > 0)
                 {
                     // Preserve manual repositioning offsets if matching segments exist
                     foreach (var seg in segments)
@@ -280,6 +288,7 @@ namespace TheOneTranslator.Views
 
                 double scaleX = physW > 0 ? (TextAreaContainer.ActualWidth / physW) : 1.0;
                 double scaleY = physH > 0 ? (TextAreaContainer.ActualHeight / physH) : 1.0;
+                var placedPills = new List<Rect>();
 
                 foreach (var seg in _lastSegments)
                 {
@@ -374,6 +383,28 @@ namespace TheOneTranslator.Views
                     double pillTop = Math.Max(0, top - padY);
                     double pillWidth = Math.Min(TextAreaContainer.ActualWidth - pillLeft, width + (padX * 2));
                     double pillHeight = Math.Max(18, height + (padY * 2));
+
+                    Rect currentPillRect = new Rect(pillLeft, pillTop, pillWidth, pillHeight);
+                    foreach (var placed in placedPills)
+                    {
+                        if (currentPillRect.IntersectsWith(placed))
+                        {
+                            double xOverlap = Math.Min(currentPillRect.Right, placed.Right) - Math.Max(currentPillRect.Left, placed.Left);
+                            if (xOverlap > 15)
+                            {
+                                if (currentPillRect.Top >= placed.Top && currentPillRect.Top < placed.Bottom)
+                                {
+                                    double shift = (placed.Bottom - currentPillRect.Top) + 4;
+                                    if (pillTop + shift + pillHeight <= TextAreaContainer.ActualHeight)
+                                    {
+                                        pillTop += shift;
+                                        currentPillRect = new Rect(pillLeft, pillTop, pillWidth, pillHeight);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    placedPills.Add(currentPillRect);
 
                     // Multi-line bubble font sizing: scale by effective line height, not entire bubble height
                     double calculatedFontSize = Math.Clamp(avgLineHeight * 0.65, 10.5, 23.0) + _lensFontSizeOffset;
@@ -998,10 +1029,11 @@ namespace TheOneTranslator.Views
             var helper = new WindowInteropHelper(this);
             IntPtr hwnd = helper.Handle;
 
-            // Temporarily hide the overlay window so Graphics.CopyFromScreen captures ONLY the underlying comic/game
+            // Temporarily hide the overlay window and flush DWM so Graphics.CopyFromScreen captures ONLY the underlying comic/game
             if (hwnd != IntPtr.Zero)
             {
                 NativeMethods.ShowWindow(hwnd, NativeMethods.SW_HIDE);
+                NativeMethods.DwmFlush();
             }
 
             try
@@ -1014,6 +1046,7 @@ namespace TheOneTranslator.Views
                 if (hwnd != IntPtr.Zero)
                 {
                     NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNA);
+                    NativeMethods.ForceTopmost(hwnd);
                 }
             }
         }
