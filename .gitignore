@@ -41,7 +41,7 @@ Dropping/
 Installer_Output/
 Publish_SelfContained/
 
-# Large binary installers (use GitHub Releases instead)
+# Large binary installers (use .zip for distribution)
 docs/*.exe
 
 # Windows thumbnail caches

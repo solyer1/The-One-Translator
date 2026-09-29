@@ -21,11 +21,11 @@
       ]
     },
     {
-      "source": "/TheOneTranslator_v5.0_Setup.exe",
+      "source": "/(.*).zip",
       "headers": [
         {
           "key": "Content-Disposition",
-          "value": "attachment; filename=\"TheOneTranslator_v5.0_Setup.exe\""
+          "value": "attachment"
         },
         {
           "key": "Cache-Control",
