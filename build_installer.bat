@@ -33,9 +33,19 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b %ERRORLEVEL%
 )
 
+echo [4/4] Updating docs download package (TheOneTranslator_v5.0_Setup.zip)...
+copy /y "Installer_Output\TheOneTranslator_v5.0_Setup.exe" "docs\TheOneTranslator_v5.0_Setup.exe" >nul
+powershell -NoProfile -Command "Compress-Archive -Path 'docs\TheOneTranslator_v5.0_Setup.exe' -DestinationPath 'docs\TheOneTranslator_v5.0_Setup.zip' -Force"
+
 echo.
 echo ========================================================
-echo SUCCESS! Installer created in:
-echo   Installer_Output\TheOneTranslator_v5.0_Setup.exe
+echo SUCCESS! Updated installer ready for release:
+echo   1. Installer EXE: Installer_Output\TheOneTranslator_v5.0_Setup.exe
+echo   2. Website ZIP:   docs\TheOneTranslator_v5.0_Setup.zip
+echo ========================================================
+echo To push this update to your live website:
+echo   git add docs/ .
+echo   git commit -m "update: release new build"
+echo   git push origin main
 echo ========================================================
 pause
