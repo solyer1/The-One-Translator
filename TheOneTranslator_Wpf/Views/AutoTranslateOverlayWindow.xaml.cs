@@ -271,115 +271,116 @@ namespace TheOneTranslator.Views
                 double scaleX = physW > 0 ? (TextAreaContainer.ActualWidth / physW) : 1.0;
                 double scaleY = physH > 0 ? (TextAreaContainer.ActualHeight / physH) : 1.0;
 
-                bool isLightMode = _maskMode == 0 || _maskMode == 3 ||
-                    (_maskMode == 5 && _autoTranslateService.LastCapturedLuminance > 135);
-
-                Brush pillBg;
-                Brush borderBrush;
-                Thickness borderThick;
-                CornerRadius pillRadius;
-                Brush textFg;
-                System.Windows.Media.Effects.DropShadowEffect? textEffect;
-
-                switch (_maskMode)
-                {
-                    case 0: // 💬 Comic Bubble (White manga bubble with black text)
-                        pillBg = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-                        borderBrush = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0));
-                        borderThick = new Thickness(1);
-                        pillRadius = new CornerRadius(4);
-                        textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
-                        textEffect = null;
-                        break;
-
-                    case 1: // 🕶️ Dark Subtitle (Solid dark with white text)
-                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814"));
-                        borderBrush = Brushes.Transparent;
-                        borderThick = new Thickness(0);
-                        pillRadius = new CornerRadius(3);
-                        textFg = Brushes.White;
-                        textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
-                        break;
-
-                    case 2: // 🌤️ Dark Scrim (70% Translucent with white text)
-                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814"));
-                        borderBrush = Brushes.Transparent;
-                        borderThick = new Thickness(0);
-                        pillRadius = new CornerRadius(3);
-                        textFg = Brushes.White;
-                        textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
-                        break;
-
-                    case 3: // 🏷️ Vintage Paper (Tankōbon cream paper with dark text)
-                        pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF5EFE0"));
-                        borderBrush = new SolidColorBrush(Color.FromArgb(60, 0, 0, 0));
-                        borderThick = new Thickness(1);
-                        pillRadius = new CornerRadius(4);
-                        textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
-                        textEffect = null;
-                        break;
-
-                    case 4: // 🚫 Transparent (Floating dialogue with high-contrast text outline)
-                        pillBg = Brushes.Transparent;
-                        borderBrush = Brushes.Transparent;
-                        borderThick = new Thickness(0);
-                        pillRadius = new CornerRadius(0);
-                        textFg = Brushes.White;
-                        textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Color = Colors.Black, Opacity = 1.0 };
-                        break;
-
-                    default: // 🎨 Auto Smart Inpaint (Matches screen luminance)
-                        if (isLightMode)
-                        {
-                            pillBg = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-                            borderBrush = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0));
-                            borderThick = new Thickness(1);
-                            pillRadius = new CornerRadius(4);
-                            textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
-                            textEffect = null;
-                        }
-                        else
-                        {
-                            pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814"));
-                            borderBrush = Brushes.Transparent;
-                            borderThick = new Thickness(0);
-                            pillRadius = new CornerRadius(3);
-                            textFg = Brushes.White;
-                            textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
-                        }
-                        break;
-                }
-
                 foreach (var seg in _lastSegments)
                 {
                     if (string.IsNullOrWhiteSpace(seg.TranslatedText)) continue;
+
+                    // Per-segment smart bubble detection: adapts to local paper color under each dialogue bubble
+                    bool isBubble = (_maskMode == 0 || _maskMode == 3 || (_maskMode == 5 && seg.IsLightBackground));
+
+                    Brush pillBg;
+                    Brush borderBrush;
+                    Thickness borderThick;
+                    Brush textFg;
+                    System.Windows.Media.Effects.DropShadowEffect? textEffect;
+
+                    switch (_maskMode)
+                    {
+                        case 0: // 💬 Seamless Comic Bubble (Pure white / paper match, zero artificial border)
+                            pillBg = !string.IsNullOrEmpty(seg.SampledBgHex)
+                                ? (Brush)new BrushConverter().ConvertFromString(seg.SampledBgHex)!
+                                : Brushes.White;
+                            borderBrush = Brushes.Transparent;
+                            borderThick = new Thickness(0);
+                            textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                            textEffect = null;
+                            break;
+
+                        case 1: // 🕶️ Dark Subtitle (Solid dark mask with crisp white text)
+                            pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F5080814"));
+                            borderBrush = Brushes.Transparent;
+                            borderThick = new Thickness(0);
+                            textFg = Brushes.White;
+                            textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                            break;
+
+                        case 2: // 🌤️ Dark Scrim (70% Translucent with white text)
+                            pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B8080814"));
+                            borderBrush = Brushes.Transparent;
+                            borderThick = new Thickness(0);
+                            textFg = Brushes.White;
+                            textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                            break;
+
+                        case 3: // 🏷️ Vintage Paper (Tankōbon cream paper with dark text)
+                            pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF5EFE0"));
+                            borderBrush = Brushes.Transparent;
+                            borderThick = new Thickness(0);
+                            textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                            textEffect = null;
+                            break;
+
+                        case 4: // 🚫 Transparent (Floating dialogue with high-contrast text outline)
+                            pillBg = Brushes.Transparent;
+                            borderBrush = Brushes.Transparent;
+                            borderThick = new Thickness(0);
+                            textFg = Brushes.White;
+                            textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 4, ShadowDepth = 1, Color = Colors.Black, Opacity = 1.0 };
+                            break;
+
+                        default: // 🎨 Auto Smart Inpaint (Per-Bubble Adaptive Background!)
+                            if (seg.IsLightBackground)
+                            {
+                                pillBg = !string.IsNullOrEmpty(seg.SampledBgHex)
+                                    ? (Brush)new BrushConverter().ConvertFromString(seg.SampledBgHex)!
+                                    : Brushes.White;
+                                borderBrush = Brushes.Transparent;
+                                borderThick = new Thickness(0);
+                                textFg = new SolidColorBrush(Color.FromRgb(15, 15, 20));
+                                textEffect = null;
+                            }
+                            else
+                            {
+                                pillBg = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E6080814"));
+                                borderBrush = Brushes.Transparent;
+                                borderThick = new Thickness(0);
+                                textFg = Brushes.White;
+                                textEffect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 1, Color = Colors.Black, Opacity = 0.95 };
+                            }
+                            break;
+                    }
 
                     double left = (seg.X * scaleX) + seg.OffsetX;
                     double top = (seg.Y * scaleY) + seg.OffsetY;
                     double width = seg.Width * scaleX;
                     double height = seg.Height * scaleY;
 
-                    // Speech bubble padding: slightly expand to ensure 100% coverage of underlying ink
-                    double padX = (_maskMode == 0 || _maskMode == 3) ? 6.0 : 4.0;
-                    double padY = (_maskMode == 0 || _maskMode == 3) ? 4.0 : 2.0;
+                    // Speech bubble padding: generous coverage to erase underlying ink completely (no stray letters)
+                    double avgLineHeight = height / Math.Max(1, seg.LineCount);
+                    double padX = isBubble ? Math.Max(10.0, avgLineHeight * 0.45) : 5.0;
+                    double padY = isBubble ? Math.Max(8.0, avgLineHeight * 0.35) : 3.0;
 
                     double pillLeft = Math.Max(0, left - padX);
                     double pillTop = Math.Max(0, top - padY);
                     double pillWidth = Math.Min(TextAreaContainer.ActualWidth - pillLeft, width + (padX * 2));
-                    double pillHeight = Math.Max(16, height + (padY * 2));
+                    double pillHeight = Math.Max(18, height + (padY * 2));
 
                     // Multi-line bubble font sizing: scale by effective line height, not entire bubble height
-                    double avgLineHeight = height / Math.Max(1, seg.LineCount);
-                    double calculatedFontSize = Math.Clamp(avgLineHeight * 0.68, 10.5, 23.0) + _lensFontSizeOffset;
+                    double calculatedFontSize = Math.Clamp(avgLineHeight * 0.65, 10.5, 23.0) + _lensFontSizeOffset;
                     calculatedFontSize = Math.Max(9, calculatedFontSize);
 
                     // Dynamic bubble corner radius: smooth rounded speech bubble appearance
-                    CornerRadius dynamicRadius = pillRadius;
-                    if (_maskMode == 0 || _maskMode == 3)
-                    {
-                        double radiusVal = Math.Clamp(Math.Min(pillWidth, pillHeight) * 0.22, 5.0, 16.0);
-                        dynamicRadius = new CornerRadius(radiusVal);
-                    }
+                    CornerRadius dynamicRadius = isBubble
+                        ? new CornerRadius(Math.Clamp(Math.Min(pillWidth, pillHeight) * 0.35, 6.0, 26.0))
+                        : new CornerRadius(4.0);
+
+                    // Restrict max width to prevent Thai or long dialogue from overflowing into adjacent panels
+                    double maxPillW = Math.Max(pillWidth * 1.15, Math.Min(340.0, TextAreaContainer.ActualWidth * 0.55));
+                    double textBlockMaxWidth = Math.Max(pillWidth - 8.0, 32.0);
+
+                    // Font family: Leelawadee UI for beautiful Thai rendering, Segoe UI for Western/CJK
+                    bool isThai = seg.TranslatedText.Any(c => c >= 0x0E00 && c <= 0x0E7F);
+                    string fontFamilyName = isThai ? "Leelawadee UI, Segoe UI, sans-serif" : "Segoe UI, 'Comic Sans MS', sans-serif";
 
                     var pill = new Border
                     {
@@ -387,9 +388,9 @@ namespace TheOneTranslator.Views
                         BorderBrush = borderBrush,
                         BorderThickness = borderThick,
                         CornerRadius = dynamicRadius,
-                        Padding = new Thickness(6, 3, 6, 3),
-                        MinWidth = pillWidth,
-                        MaxWidth = Math.Max(pillWidth, TextAreaContainer.ActualWidth - pillLeft),
+                        Padding = new Thickness(6, 4, 6, 4),
+                        MinWidth = Math.Min(pillWidth, maxPillW),
+                        MaxWidth = maxPillW,
                         MinHeight = pillHeight,
                         Cursor = _isGhostMode ? Cursors.Arrow : Cursors.SizeAll,
                         ToolTip = _isGhostMode ? null : "Drag to move speech bubble (Ctrl+Z to undo)"
@@ -400,10 +401,11 @@ namespace TheOneTranslator.Views
                         Text = seg.TranslatedText,
                         Foreground = textFg,
                         FontWeight = FontWeights.SemiBold,
-                        FontFamily = new System.Windows.Media.FontFamily("Segoe UI, 'Comic Sans MS', sans-serif"),
+                        FontFamily = new System.Windows.Media.FontFamily(fontFamilyName),
                         FontSize = calculatedFontSize,
                         TextWrapping = TextWrapping.Wrap,
-                        TextAlignment = (_isCenterAligned || _maskMode == 0 || _maskMode == 3) ? TextAlignment.Center : TextAlignment.Left,
+                        MaxWidth = textBlockMaxWidth,
+                        TextAlignment = (_isCenterAligned || isBubble) ? TextAlignment.Center : TextAlignment.Left,
                         VerticalAlignment = VerticalAlignment.Center,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         Effect = textEffect,
@@ -771,8 +773,8 @@ namespace TheOneTranslator.Views
             {
                 case 0: // Comic Bubble (Clean white speech bubble with dark ink text)
                     TextMaskBorder.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
-                    TextMaskBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(160, 0, 0, 0));
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(0);
+                    TextMaskBorder.BorderBrush = _isAdjustMode ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF")) : Brushes.Transparent;
                     TranslatedTextBlock.Foreground = new SolidColorBrush(Color.FromRgb(15, 15, 20));
                     TranslatedTextBlock.Effect = null;
                     break;
@@ -795,8 +797,8 @@ namespace TheOneTranslator.Views
 
                 case 3: // Vintage Paper (Warm parchment bubble with dark ink text)
                     TextMaskBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF5EFE0"));
-                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
-                    TextMaskBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#D0C8B0"));
+                    TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(0);
+                    TextMaskBorder.BorderBrush = _isAdjustMode ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF")) : Brushes.Transparent;
                     TranslatedTextBlock.Foreground = new SolidColorBrush(Color.FromRgb(15, 15, 20));
                     TranslatedTextBlock.Effect = null;
                     break;
@@ -814,8 +816,8 @@ namespace TheOneTranslator.Views
                     if (isLightMode)
                     {
                         TextMaskBorder.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-                        TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(1.5);
-                        TextMaskBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(160, 0, 0, 0));
+                        TextMaskBorder.BorderThickness = _isAdjustMode ? new Thickness(2) : new Thickness(0);
+                        TextMaskBorder.BorderBrush = _isAdjustMode ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF")) : Brushes.Transparent;
                         TranslatedTextBlock.Foreground = new SolidColorBrush(Color.FromRgb(15, 15, 20));
                         TranslatedTextBlock.Effect = null;
                     }

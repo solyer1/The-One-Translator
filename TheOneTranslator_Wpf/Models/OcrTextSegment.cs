@@ -23,6 +23,12 @@ namespace TheOneTranslator.Models
         // Number of lines merged into this bubble cluster
         public int LineCount { get; set; } = 1;
 
+        // Local background sampling & smart inpainting metadata
+        public bool IsLightBackground { get; set; } = true;
+        public byte BackgroundLuminance { get; set; } = 255;
+        public string? SampledBgHex { get; set; } = null;
+        public string? SampledFgHex { get; set; } = null;
+
         public OcrTextSegment() { }
 
         public OcrTextSegment(string originalText, double x, double y, double width, double height)
@@ -46,7 +52,11 @@ namespace TheOneTranslator.Models
                 Height = Height,
                 OffsetX = OffsetX,
                 OffsetY = OffsetY,
-                LineCount = LineCount
+                LineCount = LineCount,
+                IsLightBackground = IsLightBackground,
+                BackgroundLuminance = BackgroundLuminance,
+                SampledBgHex = SampledBgHex,
+                SampledFgHex = SampledFgHex
             };
         }
     }

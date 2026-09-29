@@ -181,12 +181,18 @@ namespace TheOneTranslator.Services
                 System.Diagnostics.Debug.WriteLine($"RecognizeSegmentsAsync Exception: {ex.Message}");
             }
 
+            List<OcrTextSegment> resultSegments = segments;
             if (clusterLines && segments.Count > 1)
             {
-                return ClusterSegments(segments);
+                resultSegments = ClusterSegments(segments);
             }
 
-            return segments;
+            if (image != null && resultSegments.Count > 0)
+            {
+                EnrichSegmentsWithBubbleColors(image, resultSegments);
+            }
+
+            return resultSegments;
         }
 
         /// <summary>
@@ -280,12 +286,13 @@ namespace TheOneTranslator.Services
                 double maxX = sortedLines.Max(l => l.X + l.Width);
                 double maxY = sortedLines.Max(l => l.Y + l.Height);
 
-                // Outward padding (3px) to ensure no ink outlines peek out from behind the bubble
-                const double pad = 3.0;
-                double finalX = Math.Max(0, minX - pad);
-                double finalY = Math.Max(0, minY - pad);
-                double finalW = (maxX - minX) + (pad * 2);
-                double finalH = (maxY - minY) + (pad * 2);
+                // Outward padding proportional to text size to ensure complete coverage of original dialogue
+                double padX = Math.Max(6.0, (maxX - minX) * 0.08);
+                double padY = Math.Max(6.0, (maxY - minY) * 0.08);
+                double finalX = Math.Max(0, minX - padX);
+                double finalY = Math.Max(0, minY - padY);
+                double finalW = (maxX - minX) + (padX * 2);
+                double finalH = (maxY - minY) + (padY * 2);
 
                 string mergedText = string.Join(" ", sortedLines.Select(l => l.OriginalText.Trim()));
                 mergedText = System.Text.RegularExpressions.Regex.Replace(mergedText, @"\s+", " ").Trim();
@@ -307,10 +314,11 @@ namespace TheOneTranslator.Services
             double verticalGap = bottom.Y - (top.Y + top.Height);
             double avgHeight = (top.Height + bottom.Height) / 2.0;
 
-            // In speech bubbles and visual novel dialogue, lines inside the same bubble are closely stacked
-            double maxVerticalGap = Math.Min(Math.Max(avgHeight * 0.85, 8.0), 18.0);
+            // In manga speech bubbles and visual novels, lines inside the same bubble have generous spacing.
+            // Dynamically scale with line height to reliably cluster lines on high-res pages (no artificial 18px cap).
+            double maxVerticalGap = Math.Max(avgHeight * 1.6, 38.0);
 
-            if (verticalGap >= -10.0 && verticalGap <= maxVerticalGap)
+            if (verticalGap >= -12.0 && verticalGap <= maxVerticalGap)
             {
                 double overlapX = Math.Min(top.X + top.Width, bottom.X + bottom.Width) - Math.Max(top.X, bottom.X);
                 double minWidth = Math.Min(top.Width, bottom.Width);
@@ -320,8 +328,9 @@ namespace TheOneTranslator.Services
                 double centerBottomX = bottom.X + (bottom.Width / 2.0);
                 double centerDistX = Math.Abs(centerTopX - centerBottomX);
 
-                bool hasSignificantOverlap = overlapX >= Math.Min(8.0, minWidth * 0.20);
-                bool isCenteredBubble = centerDistX <= (maxWidth * 0.48) + 16.0;
+                // Manga speech bubbles have centered lines where top and bottom lines are narrower than middle lines
+                bool hasSignificantOverlap = overlapX >= Math.Min(6.0, minWidth * 0.15);
+                bool isCenteredBubble = centerDistX <= (maxWidth * 0.65) + 24.0;
 
                 if (hasSignificantOverlap || isCenteredBubble)
                 {
@@ -336,7 +345,7 @@ namespace TheOneTranslator.Services
             double overlapY = Math.Min(left.Y + left.Height, right.Y + right.Height) - Math.Max(left.Y, right.Y);
             double minHeight = Math.Min(left.Height, right.Height);
 
-            if (horizGap >= -5.0 && horizGap <= 24.0 && overlapY >= minHeight * 0.45)
+            if (horizGap >= -8.0 && horizGap <= 32.0 && overlapY >= minHeight * 0.35)
             {
                 return true;
             }
@@ -344,17 +353,17 @@ namespace TheOneTranslator.Services
             // Vertical manga text flow (Tategaki columns)
             double colGap = right.X - (left.X + left.Width);
             double avgWidth = (left.Width + right.Width) / 2.0;
-            double maxColGap = Math.Min(Math.Max(avgWidth * 0.85, 8.0), 18.0);
+            double maxColGap = Math.Max(avgWidth * 1.6, 38.0);
 
-            if (colGap >= -10.0 && colGap <= maxColGap)
+            if (colGap >= -12.0 && colGap <= maxColGap)
             {
                 double centerLeftY = left.Y + (left.Height / 2.0);
                 double centerRightY = right.Y + (right.Height / 2.0);
                 double centerDistY = Math.Abs(centerLeftY - centerRightY);
                 double maxHeight = Math.Max(left.Height, right.Height);
 
-                bool hasOverlapY = overlapY >= Math.Min(8.0, minHeight * 0.20);
-                bool isCenteredCol = centerDistY <= (maxHeight * 0.48) + 16.0;
+                bool hasOverlapY = overlapY >= Math.Min(6.0, minHeight * 0.15);
+                bool isCenteredCol = centerDistY <= (maxHeight * 0.65) + 24.0;
 
                 if (hasOverlapY || isCenteredCol)
                 {
@@ -363,6 +372,87 @@ namespace TheOneTranslator.Services
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Analyzes the underlying pixels for each text segment to detect speech bubble paper color and luminance.
+        /// Enables seamless inpainting where white bubbles render with pure paper color and dark scenes adapt automatically.
+        /// </summary>
+        public static void EnrichSegmentsWithBubbleColors(Bitmap image, List<OcrTextSegment> segments)
+        {
+            if (image == null || segments == null || segments.Count == 0) return;
+
+            foreach (var seg in segments)
+            {
+                try
+                {
+                    int x = (int)Math.Max(0, seg.X);
+                    int y = (int)Math.Max(0, seg.Y);
+                    int w = (int)Math.Min(image.Width - x, Math.Max(10, seg.Width));
+                    int h = (int)Math.Min(image.Height - y, Math.Max(10, seg.Height));
+
+                    if (w <= 0 || h <= 0) continue;
+
+                    // Sample perimeter pixels of the bounding box to evaluate the background paper tone
+                    var samples = new List<System.Drawing.Color>();
+                    int stepX = Math.Max(1, w / 8);
+                    int stepY = Math.Max(1, h / 8);
+
+                    for (int sx = x; sx < x + w; sx += stepX)
+                    {
+                        samples.Add(image.GetPixel(Math.Clamp(sx, 0, image.Width - 1), y));
+                        samples.Add(image.GetPixel(Math.Clamp(sx, 0, image.Width - 1), Math.Clamp(y + h - 1, 0, image.Height - 1)));
+                    }
+                    for (int sy = y; sy < y + h; sy += stepY)
+                    {
+                        samples.Add(image.GetPixel(x, Math.Clamp(sy, 0, image.Height - 1)));
+                        samples.Add(image.GetPixel(Math.Clamp(x + w - 1, 0, image.Width - 1), Math.Clamp(sy, 0, image.Height - 1)));
+                    }
+
+                    if (samples.Count == 0) continue;
+
+                    var sorted = samples.OrderBy(c => (c.R * 299 + c.G * 587 + c.B * 114)).ToList();
+                    int p75 = Math.Min(sorted.Count - 1, (int)(sorted.Count * 0.75));
+                    var p75Color = sorted[p75];
+                    double lum75 = (p75Color.R * 299 + p75Color.G * 587 + p75Color.B * 114) / 1000.0;
+
+                    // Manga speech bubbles have white or light cream paper (lum75 > 165)
+                    bool isLight = lum75 > 165;
+                    seg.IsLightBackground = isLight;
+                    seg.BackgroundLuminance = (byte)Math.Clamp((int)lum75, 0, 255);
+
+                    if (isLight)
+                    {
+                        int startIdx = (int)(sorted.Count * 0.40);
+                        long rSum = 0, gSum = 0, bSum = 0, cnt = 0;
+                        for (int i = startIdx; i < sorted.Count; i++)
+                        {
+                            rSum += sorted[i].R;
+                            gSum += sorted[i].G;
+                            bSum += sorted[i].B;
+                            cnt++;
+                        }
+                        byte avgR = cnt > 0 ? (byte)(rSum / cnt) : (byte)255;
+                        byte avgG = cnt > 0 ? (byte)(gSum / cnt) : (byte)255;
+                        byte avgB = cnt > 0 ? (byte)(bSum / cnt) : (byte)255;
+
+                        // Ensure crisp clean white paper (avoid slight gray haze)
+                        if (avgR > 215 && avgG > 215 && avgB > 215)
+                        {
+                            avgR = avgG = avgB = 255;
+                        }
+
+                        seg.SampledBgHex = string.Format("#{0:X2}{1:X2}{2:X2}", avgR, avgG, avgB);
+                        seg.SampledFgHex = "#0F0F14";
+                    }
+                    else
+                    {
+                        seg.SampledBgHex = "#E6080814";
+                        seg.SampledFgHex = "#FFFFFF";
+                    }
+                }
+                catch { }
+            }
         }
 
         private static async Task<SoftwareBitmap> ConvertToSoftwareBitmapAsync(Bitmap bitmap)
