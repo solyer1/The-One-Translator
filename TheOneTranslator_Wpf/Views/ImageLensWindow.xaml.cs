@@ -117,7 +117,11 @@ namespace TheOneTranslator.Views
                 string targetProv = initialProvider ?? "";
                 if (string.IsNullOrEmpty(targetProv) || !providerNames.Contains(targetProv))
                 {
-                    targetProv = providerNames.FirstOrDefault() ?? "Gemini";
+                    targetProv = _configService.Config.SelectedProvider;
+                    if (string.IsNullOrEmpty(targetProv) || !providerNames.Contains(targetProv))
+                    {
+                        targetProv = providerNames.FirstOrDefault() ?? "Mistral";
+                    }
                 }
                 StudioProviderComboBox.SelectedItem = targetProv;
                 PopulateModelsForProvider(targetProv, initialModel);
@@ -195,6 +199,8 @@ namespace TheOneTranslator.Views
         {
             if (_isInitializing) return;
             if (StudioProviderComboBox.SelectedItem is not string pname) return;
+            _configService.Config.SelectedProvider = pname;
+            _configService.SaveConfig();
             PopulateModelsForProvider(pname);
         }
 

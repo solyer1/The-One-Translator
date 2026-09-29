@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using TheOneTranslator.Core;
 using TheOneTranslator.Models;
@@ -33,6 +36,7 @@ namespace TheOneTranslator.Views
         private int _maskMode = 0; // 0 = 💬 Comic Bubble, 1 = 🕶️ Dark Subtitle, 2 = 🌤️ Dark Scrim, 3 = 🏷️ Vintage Paper, 4 = 🚫 Transparent, 5 = 🎨 Auto Smart Inpaint
         private double _toolbarHeight = 27;
         private Rect _lastDipRect;
+        private bool _isShieldedFromCapture = false; // By default FALSE so Win+Shift+S, Snipping Tool, and OBS work out of the box!
 
         // Interactive Speech Bubble Dragging & Undo State
         private Border? _draggingPill = null;
@@ -62,12 +66,14 @@ namespace TheOneTranslator.Views
                     _buttonSize = _configService.Config.OverlayButtonSize;
                 }
                 _maskMode = Math.Clamp(_configService.Config.OverlayMaskMode, 0, 5);
+                _isShieldedFromCapture = _configService.Config.AutoTranslateScreenshotShield;
             }
 
             PositionOverRegion(dipRect);
             SetButtonSize(_buttonSize);
             UpdateModeVisuals();
             UpdateMaskBtnVisuals();
+            UpdateScreenshotBtnVisuals();
 
             // Hook service events
             _autoTranslateService.StatusChanged += OnStatusChanged;
@@ -90,7 +96,14 @@ namespace TheOneTranslator.Views
             {
                 var helper = new WindowInteropHelper(this);
                 NativeMethods.SetupOverlayStyles(helper.Handle);
-                NativeMethods.ExcludeFromCapture(helper.Handle);
+                if (_isShieldedFromCapture)
+                {
+                    NativeMethods.ExcludeFromCapture(helper.Handle);
+                }
+                else
+                {
+                    NativeMethods.AllowCapture(helper.Handle);
+                }
                 _topmostKeepAliveTimer.Start();
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SyncMonitoredRegion));
             };
@@ -931,6 +944,148 @@ namespace TheOneTranslator.Views
             PauseBtn.Content = _autoTranslateService.IsPaused ? "▶" : "⏸";
             PauseBtn.ToolTip = _autoTranslateService.IsPaused ? "Resume auto-translate" : "Pause auto-translate (use ⚡ for manual check)";
             OnStatusChanged(_autoTranslateService.IsPaused ? "PAUSED" : "MONITORING");
+
+            // When paused, ensure window is completely visible to external screenshot tools like Win+Shift+S!
+            var helper = new WindowInteropHelper(this);
+            if (helper.Handle != IntPtr.Zero)
+            {
+                if (_autoTranslateService.IsPaused)
+                {
+                    NativeMethods.AllowCapture(helper.Handle);
+                }
+                else if (_isShieldedFromCapture)
+                {
+                    NativeMethods.ExcludeFromCapture(helper.Handle);
+                }
+            }
+        }
+
+        private async void OnScreenshotClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dpi = VisualTreeHelper.GetDpi(this);
+                Point screenPt = TextAreaContainer.PointToScreen(new Point(0, 0));
+                int physX = (int)Math.Round(screenPt.X);
+                int physY = (int)Math.Round(screenPt.Y);
+                int physW = (int)Math.Round(TextAreaContainer.ActualWidth * dpi.DpiScaleX);
+                int physH = (int)Math.Round(TextAreaContainer.ActualHeight * dpi.DpiScaleY);
+
+                if (physW <= 0 || physH <= 0) return;
+
+                // 1. Capture clean underlying background
+                using var bgBmp = ScreenCaptureService.CaptureRegion(physX, physY, physW, physH);
+                if (bgBmp == null) return;
+
+                // 2. Render overlay container (translated dialogue pills / speech bubbles / mask)
+                int renderW = Math.Max(1, (int)Math.Round(TextAreaContainer.ActualWidth * dpi.DpiScaleX));
+                int renderH = Math.Max(1, (int)Math.Round(TextAreaContainer.ActualHeight * dpi.DpiScaleY));
+
+                var rtb = new RenderTargetBitmap(renderW, renderH, 96.0 * dpi.DpiScaleX, 96.0 * dpi.DpiScaleY, PixelFormats.Pbgra32);
+                rtb.Render(TextAreaContainer);
+
+                // 3. Composite into a single high-quality image
+                using var ms = new MemoryStream();
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(rtb));
+                encoder.Save(ms);
+                ms.Position = 0;
+                using var overlayBmp = new System.Drawing.Bitmap(ms);
+
+                using var compositeBmp = new System.Drawing.Bitmap(physW, physH);
+                using (var g = System.Drawing.Graphics.FromImage(compositeBmp))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(bgBmp, 0, 0, physW, physH);
+                    g.DrawImage(overlayBmp, 0, 0, physW, physH);
+                }
+
+                // 4. Copy directly to Windows Clipboard
+                IntPtr hBitmap = compositeBmp.GetHbitmap();
+                try
+                {
+                    var wpfBmp = Imaging.CreateBitmapSourceFromHBitmap(
+                        hBitmap,
+                        IntPtr.Zero,
+                        Int32Rect.Empty,
+                        BitmapSizeOptions.FromEmptyOptions());
+                    Clipboard.SetImage(wpfBmp);
+                }
+                finally
+                {
+                    NativeMethods.DeleteObject(hBitmap);
+                }
+
+                // 5. Save local screenshot file
+                try
+                {
+                    string screenDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Screenshots");
+                    Directory.CreateDirectory(screenDir);
+                    string path = Path.Combine(screenDir, $"AutoTranslate_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+                    compositeBmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                }
+                catch { }
+
+                // 6. Visual feedback on button and status
+                string prevStatus = StatusLabel.Text;
+                var prevBg = ScreenshotBtn.Background;
+                ScreenshotBtn.Content = "✓";
+                ScreenshotBtn.Background = new SolidColorBrush(Color.FromRgb(0, 229, 160));
+                ScreenshotBtn.Foreground = new SolidColorBrush(Color.FromRgb(10, 10, 20));
+                StatusLabel.Text = "COPIED!";
+
+                await Task.Delay(1300);
+
+                ScreenshotBtn.Content = "📸";
+                ScreenshotBtn.Background = prevBg;
+                UpdateScreenshotBtnVisuals();
+                StatusLabel.Text = prevStatus;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Screenshot error: {ex.Message}");
+            }
+        }
+
+        private void OnToggleScreenshotCaptureMode(object sender, MouseButtonEventArgs e)
+        {
+            _isShieldedFromCapture = !_isShieldedFromCapture;
+            if (_configService != null)
+            {
+                _configService.Config.AutoTranslateScreenshotShield = _isShieldedFromCapture;
+                _configService.SaveConfig();
+            }
+
+            var helper = new WindowInteropHelper(this);
+            if (helper.Handle != IntPtr.Zero)
+            {
+                if (_isShieldedFromCapture)
+                {
+                    NativeMethods.ExcludeFromCapture(helper.Handle);
+                }
+                else
+                {
+                    NativeMethods.AllowCapture(helper.Handle);
+                }
+            }
+
+            UpdateScreenshotBtnVisuals();
+            e.Handled = true;
+        }
+
+        private void UpdateScreenshotBtnVisuals()
+        {
+            if (ScreenshotBtn == null) return;
+            if (_isShieldedFromCapture)
+            {
+                ScreenshotBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF9900"));
+                ScreenshotBtn.ToolTip = "Screenshot Mode: Shielded (Hidden from Snipping Tool). Left-click to screenshot & copy. Right-click to make visible to Win+Shift+S.";
+            }
+            else
+            {
+                ScreenshotBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                ScreenshotBtn.ToolTip = "Screenshot Mode: Visible to Snipping Tool (Win+Shift+S allowed). Left-click to screenshot & copy directly. Right-click to shield.";
+            }
         }
 
         private async void OnManualCheckClicked(object sender, RoutedEventArgs e)
@@ -1135,6 +1290,14 @@ namespace TheOneTranslator.Views
                     e.Handled = true;
                     return;
                 }
+            }
+
+            // Take screenshot with Ctrl+S
+            if (isCtrl && e.Key == Key.S)
+            {
+                OnScreenshotClicked(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
             }
 
             if (e.Key == Key.O || e.Key == Key.H)

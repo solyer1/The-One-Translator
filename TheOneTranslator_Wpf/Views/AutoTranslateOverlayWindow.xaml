@@ -71,6 +71,7 @@
                 <Button x:Name="SizeBtn" Content="🔲 S" Click="OnCycleButtonSizeClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Button Size: Normal (Click to toggle Large / Extra Large)" Padding="4,1"/>
                 <Button x:Name="PauseBtn" Content="⏸" Click="OnPauseClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Pause / Resume auto-monitoring" Padding="4,1"/>
                 <Button x:Name="ManualCheckBtn" Content="⚡" Click="OnManualCheckClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Manual Check: Translate current screen now" Padding="5,1" Foreground="#00F0FF"/>
+                <Button x:Name="ScreenshotBtn" Content="📸" Click="OnScreenshotClicked" MouseRightButtonUp="OnToggleScreenshotCaptureMode" Style="{StaticResource OverlayMiniBtn}" ToolTip="Screenshot: Click to capture &amp; copy translated area to clipboard (Ctrl+S)&#x0a;Right-click: Toggle Visible to Snipping Tool (Win+Shift+S)" Padding="4,1"/>
                 <Button x:Name="GhostBtn" Content="👻" Click="OnGhostClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Ghost Mode: mouse clicks pass directly through to the game" Padding="4,1"/>
                 <Button Content="🔄" Click="OnRetargetClicked" Style="{StaticResource OverlayMiniBtn}" ToolTip="Re-select area" Padding="4,1"/>
                 <Button Content="✕" Click="OnCloseClicked" Style="{StaticResource OverlayMiniBtn}" Background="#40FF5F6D" Foreground="#FF5F6D" ToolTip="Close overlay" Padding="5,1"/>

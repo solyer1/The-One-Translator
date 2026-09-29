@@ -159,7 +159,15 @@ namespace TheOneTranslator.Views
                 if (!providerNames.Contains(cp)) providerNames.Add(cp);
             }
             ProviderComboBox.ItemsSource = providerNames;
-            ProviderComboBox.SelectedItem = providerNames.FirstOrDefault();
+            string savedProv = _configService.Config.SelectedProvider;
+            if (!string.IsNullOrEmpty(savedProv) && providerNames.Contains(savedProv))
+            {
+                ProviderComboBox.SelectedItem = savedProv;
+            }
+            else
+            {
+                ProviderComboBox.SelectedItem = providerNames.FirstOrDefault();
+            }
 
             // Load languages
             var allLangs = _configService.GetAllLanguages().Keys.ToList();
@@ -220,6 +228,12 @@ namespace TheOneTranslator.Views
         {
             if (ProviderComboBox.SelectedItem is not string pname) return;
 
+            if (_configService.Config.SelectedProvider != pname)
+            {
+                _configService.Config.SelectedProvider = pname;
+                _configService.SaveConfig();
+            }
+
             string key = "";
             string selModel = "";
             List<string> models = new();
@@ -248,6 +262,29 @@ namespace TheOneTranslator.Views
 
             ModelComboBox.ItemsSource = models;
             ModelComboBox.SelectedItem = models.Contains(selModel) ? selModel : models.FirstOrDefault();
+        }
+
+        private void OnModelSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ProviderComboBox?.SelectedItem is not string pname) return;
+            if (ModelComboBox?.SelectedItem is not string model || string.IsNullOrEmpty(model)) return;
+
+            if (_configService.Config.CustomProviders.TryGetValue(pname, out var cp))
+            {
+                if (cp.SelectedModel != model)
+                {
+                    cp.SelectedModel = model;
+                    _configService.SaveConfig();
+                }
+            }
+            else if (_configService.Config.Providers.TryGetValue(pname, out var ps))
+            {
+                if (ps.SelectedModel != model)
+                {
+                    ps.SelectedModel = model;
+                    _configService.SaveConfig();
+                }
+            }
         }
 
         private void OnToggleKeyVisibility(object sender, RoutedEventArgs e)

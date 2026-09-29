@@ -188,11 +188,24 @@ namespace TheOneTranslator.Core
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 
+        [DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool DeleteObject(IntPtr hObject);
+
         public static void ExcludeFromCapture(IntPtr hwnd)
         {
             try
             {
                 SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+            }
+            catch { }
+        }
+
+        public static void AllowCapture(IntPtr hwnd)
+        {
+            try
+            {
+                SetWindowDisplayAffinity(hwnd, WDA_NONE);
             }
             catch { }
         }

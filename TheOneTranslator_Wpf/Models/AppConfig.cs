@@ -237,6 +237,12 @@ namespace TheOneTranslator.Models
         [JsonPropertyName("overlay_mask_mode")]
         public int OverlayMaskMode { get; set; } = 0;
 
+        [JsonPropertyName("selected_provider")]
+        public string SelectedProvider { get; set; } = "Mistral";
+
+        [JsonPropertyName("auto_translate_screenshot_shield")]
+        public bool AutoTranslateScreenshotShield { get; set; } = false;
+
         [JsonPropertyName("context_config")]
         public ContextConfig ContextConfig { get; set; } = new();
     }

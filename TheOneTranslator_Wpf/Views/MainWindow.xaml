@@ -190,7 +190,7 @@
                                 <ComboBox x:Name="ProviderComboBox" SelectionChanged="OnProviderChanged" Margin="0,0,0,8"/>
 
                                 <TextBlock Text="MODEL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="ModelComboBox" Margin="0,0,0,8"/>
+                                <ComboBox x:Name="ModelComboBox" SelectionChanged="OnModelSelectionChanged" Margin="0,0,0,8"/>
 
                                 <TextBlock Text="API KEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                 <Grid Margin="0,0,0,8">
