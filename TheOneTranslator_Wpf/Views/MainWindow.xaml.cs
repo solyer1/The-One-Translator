@@ -579,8 +579,52 @@ namespace TheOneTranslator.Views
 
             try
             {
-                var (success, latencyMs, reply, errorMsg) = await _aiService.TestConnectionWithLatencyAsync("Gemini", "gemini-2.0-flash", rawKey);
-                if (success)
+                // 1. Fetch available models directly from Google Gemini API with this key
+                var fetchedModels = await _aiService.FetchAvailableModelsAsync("Gemini", overrideApiKey: rawKey);
+
+                var candidates = new List<string>();
+                if (fetchedModels != null && fetchedModels.Count > 0)
+                {
+                    // Prioritize fast, high-quality Flash models
+                    var flash25 = fetchedModels.Where(m => m.Contains("2.5-flash", StringComparison.OrdinalIgnoreCase)).ToList();
+                    var flash15 = fetchedModels.Where(m => m.Contains("1.5-flash", StringComparison.OrdinalIgnoreCase)).ToList();
+                    var otherFlash = fetchedModels.Where(m => m.Contains("flash", StringComparison.OrdinalIgnoreCase) && !flash25.Contains(m) && !flash15.Contains(m)).ToList();
+                    var rest = fetchedModels.Where(m => !flash25.Contains(m) && !flash15.Contains(m) && !otherFlash.Contains(m)).ToList();
+
+                    candidates.AddRange(flash25);
+                    candidates.AddRange(flash15);
+                    candidates.AddRange(otherFlash);
+                    candidates.AddRange(rest);
+                }
+
+                if (candidates.Count == 0)
+                {
+                    candidates.AddRange(new[] { "gemini-2.5-flash", "gemini-1.5-flash", "gemini-2.5-flash-lite", "gemini-1.5-pro" });
+                }
+
+                bool verified = false;
+                long successfulLatency = 0;
+                string activeModel = "";
+                string lastError = "";
+
+                // 2. Test candidates in order of speed and capability until one passes
+                foreach (var candidate in candidates)
+                {
+                    var (success, latencyMs, reply, errorMsg) = await _aiService.TestConnectionWithLatencyAsync("Gemini", candidate, rawKey);
+                    if (success)
+                    {
+                        verified = true;
+                        successfulLatency = latencyMs;
+                        activeModel = candidate;
+                        break;
+                    }
+                    else
+                    {
+                        lastError = errorMsg;
+                    }
+                }
+
+                if (verified)
                 {
                     if (!_configService.Config.Providers.ContainsKey("Gemini"))
                     {
@@ -588,25 +632,36 @@ namespace TheOneTranslator.Views
                     }
 
                     _configService.Config.Providers["Gemini"].ApiKey = rawKey;
-                    _configService.Config.Providers["Gemini"].SelectedModel = "gemini-2.0-flash";
+                    _configService.Config.Providers["Gemini"].SelectedModel = activeModel;
                     _configService.Config.SelectedProvider = "Gemini";
+
+                    if (fetchedModels != null && fetchedModels.Count > 0)
+                    {
+                        _configService.Config.ProviderModels["Gemini"] = fetchedModels;
+                    }
+                    else if (!_configService.Config.ProviderModels.ContainsKey("Gemini"))
+                    {
+                        _configService.Config.ProviderModels["Gemini"] = candidates;
+                    }
+
                     _configService.SaveConfig();
 
                     // Update UI elements
                     ProviderComboBox.SelectedItem = "Gemini";
-                    ModelComboBox.SelectedItem = "gemini-2.0-flash";
+                    ModelComboBox.ItemsSource = _configService.Config.ProviderModels["Gemini"];
+                    ModelComboBox.SelectedItem = activeModel;
                     ApiKeyPasswordBox.Password = rawKey;
                     ApiKeyTextBox.Text = rawKey;
 
-                    QuickKeySuccessLabel.Text = $"✅ Gemini 2.0 Free Active! ({latencyMs}ms)";
+                    QuickKeySuccessLabel.Text = $"✅ Gemini Active! ({activeModel} • {successfulLatency}ms)";
                     QuickKeySuccessLabel.Visibility = Visibility.Visible;
                     UpdateSimpleEngineStatusText();
 
-                    LogSuccess($"🎉 Google Gemini AI activated successfully ({latencyMs}ms latency)! Enjoy unlimited smart dialogue translation.");
+                    LogSuccess($"🎉 Google Gemini AI activated successfully with model '{activeModel}' ({successfulLatency}ms latency)! Ready for smart dialogue translation.");
                 }
                 else
                 {
-                    LogError($"❌ API Key validation failed: {errorMsg}");
+                    LogError($"❌ API Key validation failed: {lastError}");
                 }
             }
             catch (Exception ex)

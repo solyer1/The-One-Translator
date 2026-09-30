@@ -328,13 +328,23 @@ namespace TheOneTranslator.Services
                         {
                             foreach (var item in gModels.EnumerateArray())
                             {
+                                if (item.TryGetProperty("supportedGenerationMethods", out var methods) && methods.ValueKind == JsonValueKind.Array)
+                                {
+                                    bool canGenerate = false;
+                                    foreach (var m in methods.EnumerateArray())
+                                    {
+                                        if (m.GetString() == "generateContent") { canGenerate = true; break; }
+                                    }
+                                    if (!canGenerate) continue;
+                                }
+
                                 if (item.TryGetProperty("name", out var nameElem))
                                 {
                                     string? rawName = nameElem.GetString();
                                     if (!string.IsNullOrEmpty(rawName))
                                     {
                                         string cleanName = rawName.StartsWith("models/") ? rawName.Substring(7) : rawName;
-                                        if (!models.Contains(cleanName) && !cleanName.Contains("embedding") && !cleanName.Contains("aqa"))
+                                        if (!models.Contains(cleanName) && !cleanName.Contains("embedding") && !cleanName.Contains("aqa") && !cleanName.Contains("imagen"))
                                         {
                                             models.Add(cleanName);
                                         }
@@ -345,7 +355,15 @@ namespace TheOneTranslator.Services
                     }
                     if (models.Count > 0)
                     {
-                        models.Sort();
+                        // Sort so flash models appear first
+                        models.Sort((a, b) =>
+                        {
+                            bool aFlash = a.Contains("flash", StringComparison.OrdinalIgnoreCase);
+                            bool bFlash = b.Contains("flash", StringComparison.OrdinalIgnoreCase);
+                            if (aFlash && !bFlash) return -1;
+                            if (!aFlash && bFlash) return 1;
+                            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+                        });
                         return models;
                     }
                 }
@@ -1041,7 +1059,13 @@ namespace TheOneTranslator.Services
 
         private async Task<string> CallGeminiAsync(string baseUrl, string model, string apiKey, List<ChatMessage> messages, int maxTokens, CancellationToken cancellationToken = default)
         {
-            var requestUri = $"{baseUrl.TrimEnd('/')}/models/{model}:generateContent?key={apiKey.Trim()}";
+            string targetModel = model;
+            if (string.IsNullOrWhiteSpace(targetModel) || targetModel == "gemini-2.0-flash")
+            {
+                targetModel = "gemini-2.5-flash";
+            }
+
+            var requestUri = $"{baseUrl.TrimEnd('/')}/models/{targetModel}:generateContent?key={apiKey.Trim()}";
 
             var contents = new List<object>();
             var sysParts = messages.Where(m => m.Role == "system").Select(m => m.Content);
@@ -1260,7 +1284,9 @@ namespace TheOneTranslator.Services
             if (_configService.Config.Providers.TryGetValue("Gemini", out var geminiSettings) &&
                 !string.IsNullOrWhiteSpace(geminiSettings.ApiKey))
             {
-                string geminiModel = !string.IsNullOrEmpty(geminiSettings.SelectedModel) ? geminiSettings.SelectedModel : "gemini-2.0-flash";
+                string geminiModel = !string.IsNullOrEmpty(geminiSettings.SelectedModel) && geminiSettings.SelectedModel != "gemini-2.0-flash" 
+                    ? geminiSettings.SelectedModel 
+                    : "gemini-2.5-flash";
                 return ("Gemini", geminiModel, geminiSettings.ApiKey);
             }
 
@@ -1399,9 +1425,9 @@ namespace TheOneTranslator.Services
         private async Task<string> CallGeminiVisionAsync(string baseUrl, string model, string apiKey, string prompt, string base64Image, CancellationToken cancellationToken = default)
         {
             string targetModel = model;
-            if (string.IsNullOrWhiteSpace(targetModel) || targetModel.Contains("embedding"))
+            if (string.IsNullOrWhiteSpace(targetModel) || targetModel.Contains("embedding") || targetModel == "gemini-2.0-flash")
             {
-                targetModel = "gemini-2.0-flash";
+                targetModel = "gemini-2.5-flash";
             }
 
             var requestUri = $"{baseUrl.TrimEnd('/')}/models/{targetModel}:generateContent?key={apiKey.Trim()}";

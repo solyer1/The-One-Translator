@@ -20,7 +20,7 @@
         },
         "Gemini": {
             "api_key": "",
-            "selected_model": "gemini-2.0-flash"
+            "selected_model": "gemini-2.5-flash"
         },
         "Groq": {
             "api_key": "",
@@ -61,8 +61,9 @@
             "claude-3-opus-20240229"
         ],
         "Gemini": [
-            "gemini-2.0-flash",
+            "gemini-2.5-flash",
             "gemini-1.5-flash",
+            "gemini-2.5-flash-lite",
             "gemini-1.5-pro"
         ],
         "Groq": [

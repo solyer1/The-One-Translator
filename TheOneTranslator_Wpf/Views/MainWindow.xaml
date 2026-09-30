@@ -211,7 +211,7 @@
                                             <TextBox x:Name="QuickKeyInputBox" Text="Paste AI Studio Key..." GotFocus="OnQuickKeyBoxGotFocus" FontSize="11" Padding="6,4"/>
                                             <Button Grid.Column="1" x:Name="ActivateQuickKeyBtn" Content="⚡ Activate" Click="OnActivateQuickKeyClicked" Style="{StaticResource ModernBtn}" Background="#4ECCA3" Margin="6,0,0,0" Padding="10,4"/>
                                         </Grid>
-                                        <TextBlock x:Name="QuickKeySuccessLabel" Text="✅ Gemini 2.0 Free Active!" Foreground="#4ECCA3" FontWeight="SemiBold" FontSize="11" Margin="0,6,0,0" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="QuickKeySuccessLabel" Text="✅ Gemini AI Active!" Foreground="#4ECCA3" FontWeight="SemiBold" FontSize="11" Margin="0,6,0,0" Visibility="Collapsed"/>
                                     </StackPanel>
                                 </Border>
 

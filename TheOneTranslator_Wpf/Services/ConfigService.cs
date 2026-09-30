@@ -84,8 +84,8 @@ namespace TheOneTranslator.Services
             EnsureProvider("Claude", "claude", "https://api.anthropic.com", "claude-3-5-haiku-20241022",
                 new[] { "claude-3-5-haiku-20241022", "claude-3-5-sonnet-20241022", "claude-3-opus-20240229" });
 
-            EnsureProvider("Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.0-flash",
-                new[] { "gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro" });
+            EnsureProvider("Gemini", "gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash",
+                new[] { "gemini-2.5-flash", "gemini-1.5-flash", "gemini-2.5-flash-lite", "gemini-1.5-pro" });
 
             EnsureProvider("Groq", "openai_compat", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile",
                 new[] { "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768" });
@@ -229,6 +229,21 @@ namespace TheOneTranslator.Services
             if (string.IsNullOrEmpty(Config.Providers[name].SelectedModel))
             {
                 Config.Providers[name].SelectedModel = defaultModel;
+            }
+
+            // Auto-upgrade deprecated Gemini models in existing user configs
+            if (name == "Gemini" && Config.Providers.TryGetValue("Gemini", out var geminiProv))
+            {
+                if (geminiProv.SelectedModel == "gemini-2.0-flash" || string.IsNullOrWhiteSpace(geminiProv.SelectedModel))
+                {
+                    geminiProv.SelectedModel = "gemini-2.5-flash";
+                }
+                if (Config.ProviderModels.TryGetValue("Gemini", out var geminiModels))
+                {
+                    geminiModels.Remove("gemini-2.0-flash");
+                    if (!geminiModels.Contains("gemini-2.5-flash")) geminiModels.Insert(0, "gemini-2.5-flash");
+                    if (!geminiModels.Contains("gemini-1.5-flash")) geminiModels.Add("gemini-1.5-flash");
+                }
             }
         }
 

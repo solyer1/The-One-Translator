@@ -769,7 +769,7 @@ namespace TheOneTranslator.Services
         // ===================== PROVIDER API CALLS FOR LENS =====================
         private async Task<string> CallGeminiLensAsync(string baseUrl, string model, string apiKey, string prompt, string base64Image, CancellationToken ct)
         {
-            string targetModel = !string.IsNullOrWhiteSpace(model) && !model.Contains("embedding") ? model : "gemini-2.0-flash";
+            string targetModel = !string.IsNullOrWhiteSpace(model) && !model.Contains("embedding") && model != "gemini-2.0-flash" ? model : "gemini-2.5-flash";
             var requestUri = $"{baseUrl.TrimEnd('/')}/models/{targetModel}:generateContent?key={apiKey.Trim()}";
 
             var payload = new
