@@ -233,6 +233,14 @@ namespace TheOneTranslator.Views
             // Load AI Vision toggle state
             UpdateAiVisionButtonUi(_configService.Config.EnableAiVision);
 
+            // Load Glossaries
+            RefreshGlossaryUi();
+
+            // Load Simple vs Pro Mode state
+            UpdateSimpleProModeUi(_configService.Config.SimpleMode);
+            UpdateQuickAiSetupCardState();
+            UpdateSimpleEngineStatusText();
+
             HotkeyHintText.Text = $"Shortcut: {_configService.Config.TranslateHotkey.ToUpperInvariant()}";
             ActiveSessionLabel.Text = _configService.SessionsData.CurrentSession;
             SessionMemoryBox.Text = _contextManager.GetSessionSummary();
@@ -332,6 +340,8 @@ namespace TheOneTranslator.Views
 
             ModelComboBox.ItemsSource = models;
             ModelComboBox.SelectedItem = models.Contains(selModel) ? selModel : models.FirstOrDefault();
+
+            UpdateSimpleEngineStatusText();
         }
 
         private void OnModelSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -355,6 +365,8 @@ namespace TheOneTranslator.Views
                     _configService.SaveConfig();
                 }
             }
+
+            UpdateSimpleEngineStatusText();
         }
 
         private void OnToggleKeyVisibility(object sender, RoutedEventArgs e)
@@ -400,6 +412,8 @@ namespace TheOneTranslator.Views
 
             _configService.SaveConfig();
             LogSuccess($"Saved credentials for {pname} ({model})");
+            UpdateQuickAiSetupCardState();
+            UpdateSimpleEngineStatusText();
         }
 
         private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
@@ -445,6 +459,237 @@ namespace TheOneTranslator.Views
                 _activeTranslationCts.Cancel();
                 SetStatus("CANCELLING...", "#FF5F6D");
             }
+        }
+
+        // ===================== SIMPLE / PRO MODE & QUICK SETUP =====================
+        private void UpdateSimpleProModeUi(bool simpleMode)
+        {
+            if (ModeBadgeText == null || ToggleSimpleProBtn == null) return;
+
+            if (simpleMode)
+            {
+                ModeBadgeText.Text = "🟢 SIMPLE MODE";
+                ModeBadgeText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4ECCA3"));
+                ToggleSimpleProBtn.Content = "⚙ Switch to Pro";
+                if (ProProviderSettingsPanel != null) ProProviderSettingsPanel.Visibility = Visibility.Collapsed;
+                if (SimpleEngineCard != null) SimpleEngineCard.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ModeBadgeText.Text = "⚡ PRO MODE";
+                ModeBadgeText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+                ToggleSimpleProBtn.Content = "✨ Switch to Simple";
+                if (ProProviderSettingsPanel != null) ProProviderSettingsPanel.Visibility = Visibility.Visible;
+                if (SimpleEngineCard != null) SimpleEngineCard.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void UpdateSimpleEngineStatusText()
+        {
+            if (SimpleEngineStatusText == null) return;
+
+            string pname = ProviderComboBox?.SelectedItem as string ?? _configService.Config.SelectedProvider;
+            string model = ModelComboBox?.SelectedItem as string ?? "";
+            string key = _isKeyVisible ? ApiKeyTextBox?.Text?.Trim() ?? "" : ApiKeyPasswordBox?.Password?.Trim() ?? "";
+
+            if (pname == "Free (No API Key)")
+            {
+                SimpleEngineStatusText.Text = "⚡ Instant Free Web (No Key Required)";
+                SimpleEngineStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4ECCA3"));
+            }
+            else if (!string.IsNullOrWhiteSpace(key) || pname.Contains("Ollama") || pname.Contains("Local"))
+            {
+                SimpleEngineStatusText.Text = $"🤖 {pname} ({model})";
+                SimpleEngineStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
+            }
+            else
+            {
+                SimpleEngineStatusText.Text = $"⚠️ {pname} (No Key - Fallback to Free)";
+                SimpleEngineStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFD166"));
+            }
+        }
+
+        private void UpdateQuickAiSetupCardState()
+        {
+            if (QuickAiSetupCard == null) return;
+
+            bool hasGeminiKey = _configService.Config.Providers.TryGetValue("Gemini", out var gp) &&
+                                !string.IsNullOrWhiteSpace(gp.ApiKey);
+
+            // Hide quick setup card if user already configured a Gemini API key
+            QuickAiSetupCard.Visibility = hasGeminiKey ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void OnToggleSimpleProClicked(object sender, RoutedEventArgs e)
+        {
+            bool newMode = !_configService.Config.SimpleMode;
+            _configService.Config.SimpleMode = newMode;
+            _configService.SaveConfig();
+
+            UpdateSimpleProModeUi(newMode);
+            UpdateSimpleEngineStatusText();
+            LogSystem(newMode ? "Switched to Simple Mode. Technical provider options collapsed." : "Switched to Pro Mode. All provider endpoints & models available.");
+        }
+
+        private void OnDismissQuickSetupClicked(object sender, RoutedEventArgs e)
+        {
+            if (QuickAiSetupCard != null)
+            {
+                QuickAiSetupCard.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void OnGetFreeGoogleKeyClicked(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "https://aistudio.google.com/app/apikey",
+                    UseShellExecute = true
+                });
+                LogSystem("🌐 Opened Google AI Studio in your browser. Click 'Create API key' and paste it below!");
+            }
+            catch (Exception ex)
+            {
+                LogError($"Could not open browser: {ex.Message}");
+            }
+        }
+
+        private void OnQuickKeyBoxGotFocus(object sender, RoutedEventArgs e)
+        {
+            if (QuickKeyInputBox.Text == "Paste AI Studio Key...")
+            {
+                QuickKeyInputBox.Text = "";
+                QuickKeyInputBox.Foreground = Brushes.White;
+            }
+        }
+
+        private async void OnActivateQuickKeyClicked(object sender, RoutedEventArgs e)
+        {
+            string rawKey = QuickKeyInputBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(rawKey) || rawKey == "Paste AI Studio Key...")
+            {
+                LogWarning("⚠️ Please paste your Google AI Studio API key first!");
+                return;
+            }
+
+            ActivateQuickKeyBtn.IsEnabled = false;
+            ActivateQuickKeyBtn.Content = "⏳ Testing...";
+
+            try
+            {
+                var (success, latencyMs, reply, errorMsg) = await _aiService.TestConnectionWithLatencyAsync("Gemini", "gemini-2.0-flash", rawKey);
+                if (success)
+                {
+                    if (!_configService.Config.Providers.ContainsKey("Gemini"))
+                    {
+                        _configService.Config.Providers["Gemini"] = new ProviderSettings();
+                    }
+
+                    _configService.Config.Providers["Gemini"].ApiKey = rawKey;
+                    _configService.Config.Providers["Gemini"].SelectedModel = "gemini-2.0-flash";
+                    _configService.Config.SelectedProvider = "Gemini";
+                    _configService.SaveConfig();
+
+                    // Update UI elements
+                    ProviderComboBox.SelectedItem = "Gemini";
+                    ModelComboBox.SelectedItem = "gemini-2.0-flash";
+                    ApiKeyPasswordBox.Password = rawKey;
+                    ApiKeyTextBox.Text = rawKey;
+
+                    QuickKeySuccessLabel.Text = $"✅ Gemini 2.0 Free Active! ({latencyMs}ms)";
+                    QuickKeySuccessLabel.Visibility = Visibility.Visible;
+                    UpdateSimpleEngineStatusText();
+
+                    LogSuccess($"🎉 Google Gemini AI activated successfully ({latencyMs}ms latency)! Enjoy unlimited smart dialogue translation.");
+                }
+                else
+                {
+                    LogError($"❌ API Key validation failed: {errorMsg}");
+                }
+            }
+            catch (Exception ex)
+            {
+                LogError($"Verification error: {ex.Message}");
+            }
+            finally
+            {
+                ActivateQuickKeyBtn.IsEnabled = true;
+                ActivateQuickKeyBtn.Content = "⚡ Activate";
+            }
+        }
+
+        private void OnSimpleChangeEngineClicked(object sender, RoutedEventArgs e)
+        {
+            string currentProv = ProviderComboBox.SelectedItem as string ?? _configService.Config.SelectedProvider;
+
+            if (currentProv == "Free (No API Key)")
+            {
+                if (_configService.Config.Providers.TryGetValue("Gemini", out var gp) && !string.IsNullOrWhiteSpace(gp.ApiKey))
+                {
+                    ProviderComboBox.SelectedItem = "Gemini";
+                    LogSuccess("Switched engine to Google Gemini AI.");
+                }
+                else
+                {
+                    if (QuickAiSetupCard != null) QuickAiSetupCard.Visibility = Visibility.Visible;
+                    LogSystem("Get a free Gemini AI key using the card above or switch to Pro Mode for custom models.");
+                }
+            }
+            else
+            {
+                ProviderComboBox.SelectedItem = "Free (No API Key)";
+                LogSystem("Switched engine to Free Web Translation (Zero API key required).");
+            }
+
+            UpdateSimpleEngineStatusText();
+        }
+
+        // ===================== GLOSSARY METHODS =====================
+        private void RefreshGlossaryUi()
+        {
+            if (GlossaryComboBox == null || EnableGlossaryCheckBox == null) return;
+
+            var glossaries = _configService.Config.Glossaries.Keys.ToList();
+            GlossaryComboBox.ItemsSource = glossaries;
+
+            string selected = _configService.Config.SelectedGlossaryName;
+            if (!string.IsNullOrEmpty(selected) && glossaries.Contains(selected))
+            {
+                GlossaryComboBox.SelectedItem = selected;
+            }
+            else
+            {
+                GlossaryComboBox.SelectedItem = glossaries.FirstOrDefault();
+            }
+
+            EnableGlossaryCheckBox.IsChecked = _configService.Config.EnableGlossary;
+        }
+
+        private void OnGlossarySelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (GlossaryComboBox?.SelectedItem is string gName)
+            {
+                _configService.Config.SelectedGlossaryName = gName;
+                _configService.SaveConfig();
+            }
+        }
+
+        private void OnEnableGlossaryToggled(object sender, RoutedEventArgs e)
+        {
+            bool isEnabled = EnableGlossaryCheckBox.IsChecked == true;
+            _configService.Config.EnableGlossary = isEnabled;
+            _configService.SaveConfig();
+            LogSystem(isEnabled ? "📖 Lore Glossary active." : "📖 Lore Glossary disabled.");
+        }
+
+        private void OnOpenGlossaryClicked(object sender, RoutedEventArgs e)
+        {
+            var dlg = new GlossaryDialog(_configService);
+            dlg.Owner = this;
+            dlg.ShowDialog();
+            RefreshGlossaryUi();
         }
 
         private void UpdateAiVisionButtonUi(bool isEnabled)
@@ -571,10 +816,12 @@ namespace TheOneTranslator.Views
             string apiKey = _isKeyVisible ? ApiKeyTextBox.Text.Trim() : ApiKeyPasswordBox.Password.Trim();
             double interval = _configService.Config.AutoTranslateIntervalSeconds;
 
-            if (string.IsNullOrWhiteSpace(apiKey) && !pname.Contains("Ollama") && !pname.Contains("Local"))
+            bool isFreeWeb = pname == "Free (No API Key)";
+            if (string.IsNullOrWhiteSpace(apiKey) && !pname.Contains("Ollama") && !pname.Contains("Local") && !isFreeWeb)
             {
-                LogError($"❌ No API key set for {pname}. Enter your key in the sidebar and click Save Key.");
-                return;
+                LogSystem($"ℹ️ No API key set for {pname}. Automatically falling back to Free Web Translation.");
+                pname = "Free (No API Key)";
+                isFreeWeb = true;
             }
 
             // Close existing overlay if open
@@ -774,13 +1021,15 @@ namespace TheOneTranslator.Views
             {
                 string targetLang = LanguageComboBox.SelectedItem as string ?? "English";
 
-                if (string.IsNullOrWhiteSpace(apiKey) && !pname.Contains("Ollama") && !pname.Contains("Local"))
+                bool isFreeWeb = pname == "Free (No API Key)";
+                if (string.IsNullOrWhiteSpace(apiKey) && !pname.Contains("Ollama") && !pname.Contains("Local") && !isFreeWeb)
                 {
-                    LogError($"❌ No API key set for {pname}. Enter your key in the sidebar and click Save Key.");
-                    return;
+                    LogSystem($"ℹ️ No API key set for {pname}. Automatically falling back to Free Web Translation.");
+                    pname = "Free (No API Key)";
+                    isFreeWeb = true;
                 }
 
-                if (_configService.Config.EnableAiVision)
+                if (_configService.Config.EnableAiVision && !isFreeWeb)
                 {
                     // 1-Step Direct Vision Translation: Cuts network latency and queuing by ~50%
                     SetStatus("AI VISION TRANSLATING...", "#00F0FF");
@@ -862,7 +1111,7 @@ namespace TheOneTranslator.Views
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            bool useAiVision = _configService.Config.EnableAiVision;
+            bool useAiVision = _configService.Config.EnableAiVision && providerName != "Free (No API Key)" && !string.IsNullOrWhiteSpace(apiKey);
 
             if (useAiVision)
             {
@@ -1517,13 +1766,15 @@ namespace TheOneTranslator.Views
             {
                 string targetLang = LanguageComboBox.SelectedItem as string ?? "English";
 
-                if (string.IsNullOrWhiteSpace(apiKey) && !pname.Contains("Ollama") && !pname.Contains("Local"))
+                bool isFreeWeb = pname == "Free (No API Key)";
+                if (string.IsNullOrWhiteSpace(apiKey) && !pname.Contains("Ollama") && !pname.Contains("Local") && !isFreeWeb)
                 {
-                    LogError($"❌ No API key set for {pname}. Enter your key in the sidebar and click Save Key.");
-                    return;
+                    LogSystem($"ℹ️ No API key set for {pname}. Automatically falling back to Free Web Translation.");
+                    pname = "Free (No API Key)";
+                    isFreeWeb = true;
                 }
 
-                if (_configService.Config.EnableAiVision)
+                if (_configService.Config.EnableAiVision && !isFreeWeb)
                 {
                     SetStatus("AI VISION TRANSLATING...", "#00F0FF");
                     var streamCard = CreateStreamingTranslationCard();

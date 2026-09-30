@@ -1,0 +1,190 @@
+<Window x:Class="TheOneTranslator.Views.Dialogs.GlossaryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lore &amp; Terminology Glossary"
+        Height="580" Width="750"
+        WindowStartupLocation="CenterOwner"
+        Background="#0F0F1A"
+        Foreground="#E8E8F0"
+        FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#151528"/>
+            <Setter Property="Foreground" Value="#E8E8F0"/>
+            <Setter Property="BorderBrush" Value="#252545"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="ModernBtn" TargetType="Button">
+            <Setter Property="Background" Value="#6C63FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <DockPanel LastChildFill="False">
+                <TextBlock Text="📖 Lore &amp; Terminology Glossary" FontSize="18" FontWeight="Bold" Foreground="#00F0FF"/>
+                <CheckBox x:Name="EnableGlossaryCheck" DockPanel.Dock="Right" Content="Enable Glossary in Translation" 
+                          IsChecked="True" Foreground="#A0A0C0" VerticalAlignment="Center" Click="OnEnableGlossaryClicked"/>
+            </DockPanel>
+            <TextBlock Text="Ensure character names, organizations, and game lore terms are 100% consistent across all translations." 
+                       Foreground="#8888AA" FontSize="12" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Main Content -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Glossary Packs List -->
+            <Border Grid.Column="0" Background="#151525" CornerRadius="10" Padding="12" BorderBrush="#252545" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewPackNameBox" ToolTip="New glossary pack name..."/>
+                        <Button Grid.Column="1" Content="+" Click="OnNewPackClicked" Style="{StaticResource ModernBtn}" Margin="6,0,0,0" Padding="10,4" ToolTip="Add new glossary pack"/>
+                    </Grid>
+
+                    <ListBox Grid.Row="1" x:Name="PacksListBox" SelectionChanged="OnPackSelected"
+                             Background="Transparent" BorderThickness="0" Foreground="#E8E8F0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Padding="4,6" FontSize="12"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                        <Button Content="Delete Pack" Click="OnDeletePackClicked" Style="{StaticResource ModernBtn}" Background="#FF5F6D" Margin="0,0,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Content="📂 Import" Click="OnImportClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0" ToolTip="Import terms from JSON"/>
+                            <Button Grid.Column="1" Content="💾 Export" Click="OnExportClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="2,0,0,0" ToolTip="Export pack to JSON"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Right: Terms Table -->
+            <Border Grid.Column="2" Background="#151525" CornerRadius="10" Padding="14" BorderBrush="#252545" BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Pack Title and Count -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock x:Name="PackTitleText" Text="Glossary: Limbus Company" FontWeight="SemiBold" Foreground="#00F0FF" FontSize="13"/>
+                        <TextBlock x:Name="TermsCountText" Text="28 terms" Foreground="#8888AA" FontSize="11" HorizontalAlignment="Right"/>
+                    </DockPanel>
+
+                    <!-- Search Filter -->
+                    <TextBox Grid.Row="1" x:Name="SearchBox" TextChanged="OnSearchTextChanged" Margin="0,0,0,8" ToolTip="Filter terms..."/>
+
+                    <!-- Add Term Row -->
+                    <Border Grid.Row="2" Background="#111120" CornerRadius="8" Padding="8" Margin="0,0,0,10" BorderBrush="#202038" BorderThickness="1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" x:Name="NewSourceTermBox" ToolTip="Original term (e.g. Meursault, N Corp.)" Margin="0,0,4,0"/>
+                            <TextBlock Grid.Column="1" Text="➔" Foreground="#6C63FF" VerticalAlignment="Center" Margin="2,0,4,0" FontWeight="Bold"/>
+                            <TextBox Grid.Column="2" x:Name="NewTargetTermBox" ToolTip="Target translation (e.g. แมร์โซ, N คอร์ป)" Margin="0,0,6,0"/>
+                            <Button Grid.Column="3" Content="+ Add" Click="OnAddTermClicked" Style="{StaticResource ModernBtn}" Background="#00F0FF" Foreground="#0A0E1A" FontWeight="Bold" Padding="12,5"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Terms List -->
+                    <ListBox Grid.Row="3" x:Name="TermsListBox" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="4,3"/>
+                                <Setter Property="Margin" Value="0,0,0,2"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="#1E1E35"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="30"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Key}" FontWeight="SemiBold" Foreground="#E8E8F0" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="➔" Foreground="#8888AA" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Value}" Foreground="#4ECCA3" TextTrimming="CharacterEllipsis"/>
+                                    <Button Grid.Column="3" Content="✕" Click="OnDeleteTermClicked" Tag="{Binding Key}"
+                                            Background="Transparent" Foreground="#FF6B6B" BorderThickness="0" Cursor="Hand" Padding="6,2" ToolTip="Remove term"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Footer -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="💾 Save Glossary" Click="OnSaveClicked" Style="{StaticResource ModernBtn}" Background="#00F0FF" Foreground="#0A0E1A" FontWeight="Bold" Margin="0,0,8,0"/>
+            <Button Content="Close" Click="OnCloseClicked" Style="{StaticResource ModernBtn}" Background="#252540"/>
+        </StackPanel>
+    </Grid>
+</Window>

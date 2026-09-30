@@ -102,6 +102,9 @@ namespace TheOneTranslator.Services
             EnsureProvider("Together AI", "openai_compat", "https://api.together.xyz/v1", "meta-llama/Llama-3.3-70B-Instruct-Turbo",
                 new[] { "meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3", "mistralai/Mixtral-8x7B-Instruct-v0.1" });
 
+            EnsureProvider("Free (No API Key)", "free_web", "", "web-default",
+                new[] { "instant-web" });
+
             EnsureProvider("xAI (Grok)", "openai_compat", "https://api.x.ai/v1", "grok-2-latest",
                 new[] { "grok-2-latest", "grok-2-vision-latest", "grok-beta" });
 
@@ -116,6 +119,58 @@ namespace TheOneTranslator.Services
                     "Translate the following text to {target_lang} in a natural, casual conversational tone as if spoken between friends. Avoid formal or stiff phrasing:\n{text}";
                 Config.CustomPrompts["Formal/Business"] =
                     "Translate the following text to {target_lang} in a formal, professional business tone:\n{text}";
+            }
+
+            // Default Glossaries
+            if (Config.Glossaries == null)
+            {
+                Config.Glossaries = new Dictionary<string, Dictionary<string, string>>();
+            }
+            if (Config.Glossaries.Count == 0)
+            {
+                Config.Glossaries["Limbus Company"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "N Corp.", "N คอร์ป" },
+                    { "N Corp", "N คอร์ป" },
+                    { "Meursault", "แมร์โซ" },
+                    { "Dante", "ดันเต้" },
+                    { "Faust", "เฟาสต์" },
+                    { "Don Quixote", "ดอน กิโฆเต้" },
+                    { "Ryōshū", "เรียวชู" },
+                    { "Ryoshu", "เรียวชู" },
+                    { "Hong Lu", "หงหลู่" },
+                    { "Heathcliff", "ฮีธคลิฟฟ์" },
+                    { "Ishmael", "อิชมาเอล" },
+                    { "Rodion", "โรดอน" },
+                    { "Sinclair", "ซินแคลร์" },
+                    { "Outis", "อูทิส" },
+                    { "Gregor", "เกรเกอร์" },
+                    { "Vergilius", "เวอร์จิลัส" },
+                    { "Charon", "คารอน" },
+                    { "E.G.O", "อีโก้" },
+                    { "EGO", "อีโก้" },
+                    { "Distortion", "การบิดเบี้ยว" },
+                    { "Abnormality", "ความผิดปกติ" },
+                    { "Abnormalities", "ความผิดปกติ" },
+                    { "Identity", "อัตลักษณ์" },
+                    { "Identities", "อัตลักษณ์" },
+                    { "Golden Bough", "กิ่งไม้ทองคำ" },
+                    { "Taboo Hunter", "นักล่าข้อห้าม" },
+                    { "Mirror Dungeon", "ดันเจี้ยนกระจก" },
+                    { "Sin Resonance", "การสั่นพ้องของบาป" },
+                    { "Limbus Company", "ลิมบัส คอมพานี" }
+                };
+
+                Config.Glossaries["Anime & Visual Novel"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Senpai", "รุ่นพี่" },
+                    { "Kouhai", "รุ่นน้อง" },
+                    { "Sensei", "อาจารย์" },
+                    { "Tsundere", "ซึนเดเระ" },
+                    { "Yandere", "ยันเดเระ" },
+                    { "Onee-san", "พี่สาว" },
+                    { "Onii-san", "พี่ชาย" }
+                };
             }
 
             // Default Languages

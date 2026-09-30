@@ -395,5 +395,17 @@ namespace TheOneTranslator.Models
 
         [JsonPropertyName("context_config")]
         public ContextConfig ContextConfig { get; set; } = new();
+
+        [JsonPropertyName("glossaries")]
+        public Dictionary<string, Dictionary<string, string>> Glossaries { get; set; } = new();
+
+        [JsonPropertyName("selected_glossary_name")]
+        public string SelectedGlossaryName { get; set; } = "Limbus Company";
+
+        [JsonPropertyName("enable_glossary")]
+        public bool EnableGlossary { get; set; } = true;
+
+        [JsonPropertyName("simple_mode")]
+        public bool SimpleMode { get; set; } = false;
     }
 }

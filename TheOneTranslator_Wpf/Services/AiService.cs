@@ -10,6 +10,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TheOneTranslator.Models;
 
@@ -40,11 +41,20 @@ namespace TheOneTranslator.Services
                 template = customTpl;
             }
 
-            return template.Replace("{target_lang}", targetLang).Replace("{text}", text);
+            string prompt = template.Replace("{target_lang}", targetLang).Replace("{text}", text);
+
+            string glossarySection = BuildGlossaryPromptSection(text);
+            if (!string.IsNullOrEmpty(glossarySection))
+            {
+                prompt += glossarySection;
+            }
+
+            return prompt;
         }
 
         public string BuildVisionPrompt(string targetLang)
         {
+            string prompt = "";
             string selected = _configService.Config.SelectedPromptName;
             if (!string.IsNullOrWhiteSpace(selected) &&
                 _configService.Config.CustomPrompts.TryGetValue(selected, out string? customTpl) &&
@@ -54,7 +64,7 @@ namespace TheOneTranslator.Services
                 if (selected != "Default Translation" || customTpl.Trim() != defaultGenericTpl.Trim())
                 {
                     string visionSource = "Read and translate all visible dialogue and text in the provided image.";
-                    string prompt = customTpl.Replace("{target_lang}", targetLang);
+                    prompt = customTpl.Replace("{target_lang}", targetLang);
                     if (prompt.Contains("{text}"))
                     {
                         prompt = prompt.Replace("{text}", visionSource);
@@ -65,17 +75,203 @@ namespace TheOneTranslator.Services
                     }
 
                     prompt += $"\n\nOutput ONLY the final translated text in {targetLang}. Do NOT include original text, explanations, notes, or preamble.";
-                    return prompt;
                 }
             }
 
-            // Standard optimized visual novel / game dialogue vision prompt
-            return $"You are an expert game dialogue and visual novel translator.\n" +
-                   $"1. Carefully read all visible dialogue text in this image and translate it directly into {targetLang}.\n" +
-                   $"2. Preserve character tone, pacing, emotion, and speaker tags (e.g. \"Name: ...\").\n" +
-                   $"3. Ignore background game UI elements (e.g. '[F] Skip', controller button icons, health bars).\n" +
-                   $"4. For Thai and Japanese: accurately distinguish character tone marks, kanji, and punctuation from background graphics.\n" +
-                   $"5. Output ONLY the translated text in {targetLang}. Do NOT output original text, markdown formatting blocks, quotes, or explanations.";
+            if (string.IsNullOrEmpty(prompt))
+            {
+                // Standard optimized visual novel / game dialogue vision prompt
+                prompt = $"You are an expert game dialogue and visual novel translator.\n" +
+                         $"1. Carefully read all visible dialogue text in this image and translate it directly into {targetLang}.\n" +
+                         $"2. Preserve character tone, pacing, emotion, and speaker tags (e.g. \"Name: ...\").\n" +
+                         $"3. Ignore background game UI elements (e.g. '[F] Skip', controller button icons, health bars).\n" +
+                         $"4. For Thai and Japanese: accurately distinguish character tone marks, kanji, and punctuation from background graphics.\n" +
+                         $"5. Output ONLY the translated text in {targetLang}. Do NOT output original text, markdown formatting blocks, quotes, or explanations.";
+            }
+
+            string glossarySection = BuildGlossaryPromptSection();
+            if (!string.IsNullOrEmpty(glossarySection))
+            {
+                prompt += glossarySection;
+            }
+
+            return prompt;
+        }
+
+        public string BuildGlossaryPromptSection(string? sourceText = null)
+        {
+            if (!_configService.Config.EnableGlossary ||
+                string.IsNullOrWhiteSpace(_configService.Config.SelectedGlossaryName) ||
+                !_configService.Config.Glossaries.TryGetValue(_configService.Config.SelectedGlossaryName, out var glossary) ||
+                glossary == null || glossary.Count == 0)
+            {
+                return "";
+            }
+
+            var matchingPairs = new List<KeyValuePair<string, string>>();
+            if (!string.IsNullOrWhiteSpace(sourceText))
+            {
+                foreach (var kvp in glossary)
+                {
+                    if (sourceText.IndexOf(kvp.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        matchingPairs.Add(kvp);
+                    }
+                }
+            }
+
+            if (matchingPairs.Count == 0)
+            {
+                matchingPairs = glossary.Take(35).ToList();
+            }
+
+            if (matchingPairs.Count == 0) return "";
+
+            var sb = new StringBuilder();
+            sb.AppendLine("\n\n[MANDATORY LORE & TERMINOLOGY GLOSSARY]");
+            sb.AppendLine("You MUST translate the following specific proper nouns/lore terms using strictly their exact official target equivalents:");
+            foreach (var kvp in matchingPairs)
+            {
+                sb.AppendLine($"- \"{kvp.Key}\" => \"{kvp.Value}\"");
+            }
+            sb.AppendLine("[END GLOSSARY]");
+
+            return sb.ToString();
+        }
+
+        public string ApplyGlossaryPostCorrection(string translatedText, string targetLang)
+        {
+            if (string.IsNullOrWhiteSpace(translatedText)) return translatedText;
+
+            if (!_configService.Config.EnableGlossary ||
+                string.IsNullOrWhiteSpace(_configService.Config.SelectedGlossaryName) ||
+                !_configService.Config.Glossaries.TryGetValue(_configService.Config.SelectedGlossaryName, out var glossary) ||
+                glossary == null || glossary.Count == 0)
+            {
+                return translatedText;
+            }
+
+            string result = translatedText;
+
+            // Replace lingering untranslated source terms with target equivalents
+            foreach (var kvp in glossary.OrderByDescending(k => k.Key.Length))
+            {
+                if (string.IsNullOrWhiteSpace(kvp.Key) || string.IsNullOrWhiteSpace(kvp.Value)) continue;
+
+                try
+                {
+                    string pattern = @"(?i)\b" + Regex.Escape(kvp.Key) + @"\b";
+                    result = Regex.Replace(result, pattern, kvp.Value);
+                }
+                catch
+                {
+                    result = result.Replace(kvp.Key, kvp.Value, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
+            return result;
+        }
+
+        public async Task<string> TranslateWithFreeWebAsync(string text, string targetLang, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "";
+
+            string targetCode = MapLanguageToCode(targetLang);
+
+            // Attempt 1: Google Translate Web API
+            try
+            {
+                string gUrl = $"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={targetCode}&dt=t&q={Uri.EscapeDataString(text)}";
+                using var request = new HttpRequestMessage(HttpMethod.Get, gUrl);
+                request.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+
+                var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    string json = await response.Content.ReadAsStringAsync(cancellationToken);
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                    {
+                        var outer = doc.RootElement[0];
+                        if (outer.ValueKind == JsonValueKind.Array)
+                        {
+                            var sb = new StringBuilder();
+                            foreach (var piece in outer.EnumerateArray())
+                            {
+                                if (piece.ValueKind == JsonValueKind.Array && piece.GetArrayLength() > 0)
+                                {
+                                    sb.Append(piece[0].GetString());
+                                }
+                            }
+                            string translated = sb.ToString().Trim();
+                            if (!string.IsNullOrWhiteSpace(translated))
+                            {
+                                return ApplyGlossaryPostCorrection(translated, targetLang);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Google Free Web translation error: {ex.Message}");
+            }
+
+            // Attempt 2: MyMemory Free Translation API
+            try
+            {
+                string mUrl = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text)}&langpair=autodetect|{targetCode}";
+                using var request = new HttpRequestMessage(HttpMethod.Get, mUrl);
+                request.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+
+                var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    string json = await response.Content.ReadAsStringAsync(cancellationToken);
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.TryGetProperty("responseData", out var respData) &&
+                        respData.TryGetProperty("translatedText", out var trTextElem))
+                    {
+                        string? trText = trTextElem.GetString();
+                        if (!string.IsNullOrWhiteSpace(trText))
+                        {
+                            return ApplyGlossaryPostCorrection(trText.Trim(), targetLang);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"MyMemory Free translation error: {ex.Message}");
+            }
+
+            return text;
+        }
+
+        private string MapLanguageToCode(string langName)
+        {
+            if (_configService.Config.CustomLanguages.TryGetValue(langName, out string? code))
+            {
+                return code;
+            }
+
+            return langName.ToLowerInvariant() switch
+            {
+                "thai" => "th",
+                "japanese" => "ja",
+                "korean" => "ko",
+                "chinese simplified" or "chinese" => "zh-CN",
+                "chinese traditional" => "zh-TW",
+                "french" => "fr",
+                "german" => "de",
+                "spanish" => "es",
+                "russian" => "ru",
+                "italian" => "it",
+                "portuguese" => "pt",
+                "vietnamese" => "vi",
+                "indonesian" => "id",
+                _ => "en"
+            };
         }
 
         public (string type, string baseUrl) GetProviderInfo(string providerName)
@@ -87,6 +283,7 @@ namespace TheOneTranslator.Services
 
             return providerName switch
             {
+                "Free (No API Key)" => ("free_web", ""),
                 "Mistral" => ("openai_compat", "https://api.mistral.ai/v1"),
                 "OpenAI" => ("openai_compat", "https://api.openai.com/v1"),
                 "DeepSeek" => ("openai_compat", "https://api.deepseek.com/v1"),
@@ -239,13 +436,35 @@ namespace TheOneTranslator.Services
         // ===================== TRANSLATION FLOW =====================
         public async Task<string> TranslateTextAsync(string text, string targetLang, string providerName, string model, string apiKey, Action<string>? onChunk = null, CancellationToken cancellationToken = default, bool saveToSession = true)
         {
-            if (string.IsNullOrWhiteSpace(apiKey) && !providerName.Contains("Ollama") && !providerName.Contains("Local"))
+            var (type, baseUrl) = GetProviderInfo(providerName);
+
+            // Instant Free Web Mode (when user picks Free provider or has no API key entered)
+            if (type == "free_web" || providerName.Contains("Free") || (string.IsNullOrWhiteSpace(apiKey) && !providerName.Contains("Ollama") && !providerName.Contains("Local")))
             {
-                throw new InvalidOperationException($"No API key provided for {providerName}. Please enter your key in the provider settings.");
+                string freeTranslation = await TranslateWithFreeWebAsync(text, targetLang, cancellationToken);
+                string freeCleaned = ApplyGlossaryPostCorrection(CleanReasoningOutput(freeTranslation), targetLang);
+
+                if (saveToSession && !string.IsNullOrWhiteSpace(freeCleaned))
+                {
+                    try
+                    {
+                        string currentSession = _configService.SessionsData.CurrentSession;
+                        if (!_configService.SessionsData.Sessions.ContainsKey(currentSession))
+                        {
+                            _configService.SessionsData.Sessions[currentSession] = new List<ChatMessage>();
+                        }
+                        _configService.SessionsData.Sessions[currentSession].Add(new ChatMessage { Role = "user", Content = $"[Free Translate ➔ {targetLang}]: {text}" });
+                        _configService.SessionsData.Sessions[currentSession].Add(new ChatMessage { Role = "assistant", Content = freeCleaned });
+                        _configService.SaveSessions();
+                    }
+                    catch { }
+                }
+
+                onChunk?.Invoke(freeCleaned);
+                return freeCleaned;
             }
 
             string prompt = BuildPrompt(text, targetLang);
-            var (type, baseUrl) = GetProviderInfo(providerName);
 
             // Small context window (4 recent messages) for tone consistency
             var recent = _contextManager.BuildContextMessages(prompt, mode: "translate");
@@ -287,7 +506,7 @@ namespace TheOneTranslator.Services
                 throw new NotSupportedException($"Unknown provider type: {type}");
             }
 
-            string cleaned = CleanReasoningOutput(translation);
+            string cleaned = ApplyGlossaryPostCorrection(CleanReasoningOutput(translation), targetLang);
 
             // Save translation interaction to active session so session history includes translate mode too
             if (saveToSession && !string.IsNullOrWhiteSpace(cleaned))
@@ -1146,7 +1365,7 @@ namespace TheOneTranslator.Services
                 rawResult = await CallOpenAiCompatVisionAsync(baseUrl, pModel, pKey, translatePrompt, base64Image, cancellationToken);
             }
 
-            string cleaned = CleanReasoningOutput(CleanOcrResult(rawResult));
+            string cleaned = ApplyGlossaryPostCorrection(CleanReasoningOutput(CleanOcrResult(rawResult)), targetLang);
 
             // Save translation interaction to active session
             if (!string.IsNullOrWhiteSpace(cleaned))

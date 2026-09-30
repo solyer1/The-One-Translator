@@ -162,7 +162,22 @@
                         </Grid.RowDefinitions>
 
                         <!-- Top Mode Controls -->
-                        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                            <!-- Simple / Pro Mode Toggle Header -->
+                            <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                                <TextBlock x:Name="ModeBadgeText" Text="🟢 SIMPLE MODE" FontWeight="Bold" FontSize="11" Foreground="#4ECCA3" VerticalAlignment="Center"/>
+                                <Button x:Name="ToggleSimpleProBtn" DockPanel.Dock="Right" Content="⚙ Switch to Pro" Click="OnToggleSimpleProClicked"
+                                        Background="#252540" Foreground="#A0A0C0" BorderThickness="0" Padding="8,3" FontSize="10" Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DockPanel>
+
                             <!-- Mode Segmented Control -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -179,28 +194,66 @@
                         <!-- Scrollable Controls -->
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
                             <StackPanel Margin="0,0,2,0">
-                                <!-- Section: AI Provider -->
-                                <TextBlock Text="AI PROVIDER" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,6"/>
-                                <ComboBox x:Name="ProviderComboBox" SelectionChanged="OnProviderChanged" Margin="0,0,0,8"/>
+                                <!-- 1-Click Free AI Setup Wizard Card -->
+                                <Border x:Name="QuickAiSetupCard" Background="#161B2E" BorderBrush="#00F0FF" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <DockPanel LastChildFill="False">
+                                            <TextBlock Text="✨ 100% Free AI Setup" FontWeight="Bold" Foreground="#00F0FF" FontSize="12"/>
+                                            <Button DockPanel.Dock="Right" Content="✕" Click="OnDismissQuickSetupClicked" Background="Transparent" Foreground="#8888AA" BorderThickness="0" Cursor="Hand" ToolTip="Dismiss card"/>
+                                        </DockPanel>
+                                        <TextBlock Text="Get Google Gemini's free API key in 30 seconds for smart game dialogue &amp; lore translation (No credit card required)." TextWrapping="Wrap" Foreground="#A0A0C0" FontSize="10" Margin="0,4,0,8"/>
+                                        <Button Content="1. Get Free Key from Google ↗" Click="OnGetFreeGoogleKeyClicked" Style="{StaticResource ModernBtn}" Background="#00F0FF" Foreground="#0A0E1A" FontWeight="Bold" Margin="0,0,0,6" ToolTip="Opens Google AI Studio key page in your browser"/>
+                                        <Grid Margin="0,2,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="QuickKeyInputBox" Text="Paste AI Studio Key..." GotFocus="OnQuickKeyBoxGotFocus" FontSize="11" Padding="6,4"/>
+                                            <Button Grid.Column="1" x:Name="ActivateQuickKeyBtn" Content="⚡ Activate" Click="OnActivateQuickKeyClicked" Style="{StaticResource ModernBtn}" Background="#4ECCA3" Margin="6,0,0,0" Padding="10,4"/>
+                                        </Grid>
+                                        <TextBlock x:Name="QuickKeySuccessLabel" Text="✅ Gemini 2.0 Free Active!" Foreground="#4ECCA3" FontWeight="SemiBold" FontSize="11" Margin="0,6,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </Border>
 
-                                <TextBlock Text="MODEL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="ModelComboBox" SelectionChanged="OnModelSelectionChanged" Margin="0,0,0,8"/>
+                                <!-- Simple Mode Engine Status Card -->
+                                <Border x:Name="SimpleEngineCard" Background="#16162A" CornerRadius="8" BorderBrush="#2D2D45" BorderThickness="1" Padding="10,8" Margin="0,0,0,10">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="TRANSLATION ENGINE" FontWeight="Bold" FontSize="11" Foreground="#8888AA"/>
+                                            <TextBlock x:Name="SimpleEngineStatusText" Text="⚡ Instant Free (No Key Required)" FontWeight="SemiBold" FontSize="11" Foreground="#4ECCA3" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Change" Click="OnSimpleChangeEngineClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,3" FontSize="10" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
 
-                                <TextBlock Text="API KEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <PasswordBox x:Name="ApiKeyPasswordBox" Background="#0A0A14" Foreground="#E8E8F0" BorderBrush="#252545" Padding="8,5"/>
-                                    <TextBox x:Name="ApiKeyTextBox" Visibility="Collapsed" Padding="8,5"/>
-                                    <Button Grid.Column="1" x:Name="ToggleKeyBtn" Content="👁" Click="OnToggleKeyVisibility"
-                                            Background="#252540" Foreground="#E8E8F0" BorderThickness="0" Padding="8,0" Margin="4,0,0,0" Cursor="Hand"/>
-                                </Grid>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                    <Button Content="💾 Save Key" Click="OnSaveKeyClicked" Style="{StaticResource ModernBtn}" Background="#0D7377" Margin="0,0,4,0" Padding="8,4"/>
-                                    <Button Content="⚡ Ping" Click="OnQuickPingClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,4,0" Padding="8,4" ToolTip="Test connection &amp; latency for this provider"/>
-                                    <Button Content="⚙ Providers" Click="OnOpenProvidersClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4"/>
+                                <!-- Pro Provider Settings (Collapsible in Simple Mode) -->
+                                <StackPanel x:Name="ProProviderSettingsPanel" Visibility="Collapsed">
+                                    <TextBlock Text="AI PROVIDER" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,6"/>
+                                    <ComboBox x:Name="ProviderComboBox" SelectionChanged="OnProviderChanged" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="MODEL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="ModelComboBox" SelectionChanged="OnModelSelectionChanged" Margin="0,0,0,8"/>
+
+                                    <TextBlock Text="API KEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <PasswordBox x:Name="ApiKeyPasswordBox" Background="#0A0A14" Foreground="#E8E8F0" BorderBrush="#252545" Padding="8,5"/>
+                                        <TextBox x:Name="ApiKeyTextBox" Visibility="Collapsed" Padding="8,5"/>
+                                        <Button Grid.Column="1" x:Name="ToggleKeyBtn" Content="👁" Click="OnToggleKeyVisibility"
+                                                Background="#252540" Foreground="#E8E8F0" BorderThickness="0" Padding="8,0" Margin="4,0,0,0" Cursor="Hand"/>
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                        <Button Content="💾 Save Key" Click="OnSaveKeyClicked" Style="{StaticResource ModernBtn}" Background="#0D7377" Margin="0,0,4,0" Padding="8,4"/>
+                                        <Button Content="⚡ Ping" Click="OnQuickPingClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,4,0" Padding="8,4" ToolTip="Test connection &amp; latency for this provider"/>
+                                        <Button Content="⚙ Providers" Click="OnOpenProvidersClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4"/>
+                                    </StackPanel>
                                 </StackPanel>
 
                                 <Separator Background="#252545" Margin="0,0,0,12"/>
@@ -238,6 +291,14 @@
                                     <Button x:Name="HotkeyDisplayBtn" Content="🎯 Trigger Snip Now" Click="OnManualSnipClicked"
                                             Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="0,0,0,6"/>
                                     <TextBlock x:Name="HotkeyHintText" Text="Shortcut: Ctrl+Shift+S" Foreground="#8888AA" FontSize="11" Margin="0,0,0,10"/>
+
+                                    <!-- Lore Glossary Section -->
+                                    <Grid Margin="0,0,0,4">
+                                        <TextBlock Text="📖 LORE GLOSSARY" FontWeight="Bold" FontSize="11" Foreground="#00F0FF" VerticalAlignment="Center"/>
+                                        <CheckBox x:Name="EnableGlossaryCheckBox" Content="Active" IsChecked="True" Foreground="#A0A0C0" FontSize="10" HorizontalAlignment="Right" Click="OnEnableGlossaryToggled"/>
+                                    </Grid>
+                                    <ComboBox x:Name="GlossaryComboBox" SelectionChanged="OnGlossarySelectionChanged" Margin="0,0,0,6"/>
+                                    <Button Content="📖 Manage Glossary Terms" Click="OnOpenGlossaryClicked" Style="{StaticResource ModernBtn}" Background="#1E2A4A" Foreground="#00F0FF" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
 
                                     <TextBlock Text="PROMPT STYLE" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="PromptComboBox" SelectionChanged="OnPromptChanged" Margin="0,0,0,6"/>
@@ -319,7 +380,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" Content="🎨 Visuals" Click="OnOpenAppearanceClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0"/>
-                                <Button Grid.Column="1" Content="📖 Guide" Click="OnOpenGuideClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="2,0,0,0"/>
+                                <Button Grid.Column="1" Content="📖 Glossary" Click="OnOpenGlossaryClicked" Style="{StaticResource ModernBtn}" Background="#1E2A4A" Foreground="#00F0FF" FontWeight="Bold" Margin="2,0,0,0"/>
                             </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -327,7 +388,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" Content="⚙ Context" Click="OnOpenContextSettingsClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0"/>
-                                <Button Grid.Column="1" Content="⇄ Swap" Click="OnSwapSidebarClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="2,0,0,0"/>
+                                <Button Grid.Column="1" Content="📖 Guide" Click="OnOpenGuideClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="2,0,0,0"/>
                             </Grid>
                         </StackPanel>
                     </Grid>
