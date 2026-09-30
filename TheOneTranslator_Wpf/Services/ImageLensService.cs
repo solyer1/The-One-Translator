@@ -823,9 +823,18 @@ namespace TheOneTranslator.Services
                     var sb = new StringBuilder();
                     foreach (var part in parts.EnumerateArray())
                     {
+                        if (part.TryGetProperty("thought", out var thElem) && thElem.ValueKind == JsonValueKind.True)
+                        {
+                            continue;
+                        }
+
                         if (part.TryGetProperty("text", out var textElem))
                         {
-                            sb.Append(textElem.GetString());
+                            string? piece = textElem.GetString();
+                            if (!string.IsNullOrEmpty(piece))
+                            {
+                                sb.Append(piece);
+                            }
                         }
                     }
                     return sb.ToString();
@@ -951,9 +960,14 @@ namespace TheOneTranslator.Services
                 var sb = new StringBuilder();
                 foreach (var block in contentArr.EnumerateArray())
                 {
-                    if (block.TryGetProperty("text", out var textElem))
+                    if (block.TryGetProperty("type", out var typeElem) && typeElem.GetString() == "text" &&
+                        block.TryGetProperty("text", out var textElem))
                     {
-                        sb.Append(textElem.GetString());
+                        string? piece = textElem.GetString();
+                        if (!string.IsNullOrEmpty(piece))
+                        {
+                            sb.Append(piece);
+                        }
                     }
                 }
                 return sb.ToString();

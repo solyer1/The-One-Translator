@@ -32,13 +32,50 @@ namespace TheOneTranslator.Services
         {
             string template = "Detect the language of the following text and translate it to {target_lang}. Return only the translated text, no explanations or preamble:\n{text}";
 
-            if (_configService.Config.UseCustomPrompt &&
-                _configService.Config.CustomPrompts.TryGetValue(_configService.Config.SelectedPromptName, out string? customTpl))
+            string selected = _configService.Config.SelectedPromptName;
+            if (!string.IsNullOrWhiteSpace(selected) &&
+                _configService.Config.CustomPrompts.TryGetValue(selected, out string? customTpl) &&
+                !string.IsNullOrWhiteSpace(customTpl))
             {
                 template = customTpl;
             }
 
             return template.Replace("{target_lang}", targetLang).Replace("{text}", text);
+        }
+
+        public string BuildVisionPrompt(string targetLang)
+        {
+            string selected = _configService.Config.SelectedPromptName;
+            if (!string.IsNullOrWhiteSpace(selected) &&
+                _configService.Config.CustomPrompts.TryGetValue(selected, out string? customTpl) &&
+                !string.IsNullOrWhiteSpace(customTpl))
+            {
+                string defaultGenericTpl = "Detect the language of the following text and translate it to {target_lang}. Return only the translated text, no explanations or preamble:\n{text}";
+                if (selected != "Default Translation" || customTpl.Trim() != defaultGenericTpl.Trim())
+                {
+                    string visionSource = "Read and translate all visible dialogue and text in the provided image.";
+                    string prompt = customTpl.Replace("{target_lang}", targetLang);
+                    if (prompt.Contains("{text}"))
+                    {
+                        prompt = prompt.Replace("{text}", visionSource);
+                    }
+                    else
+                    {
+                        prompt = prompt + "\n\n" + visionSource;
+                    }
+
+                    prompt += $"\n\nOutput ONLY the final translated text in {targetLang}. Do NOT include original text, explanations, notes, or preamble.";
+                    return prompt;
+                }
+            }
+
+            // Standard optimized visual novel / game dialogue vision prompt
+            return $"You are an expert game dialogue and visual novel translator.\n" +
+                   $"1. Carefully read all visible dialogue text in this image and translate it directly into {targetLang}.\n" +
+                   $"2. Preserve character tone, pacing, emotion, and speaker tags (e.g. \"Name: ...\").\n" +
+                   $"3. Ignore background game UI elements (e.g. '[F] Skip', controller button icons, health bars).\n" +
+                   $"4. For Thai and Japanese: accurately distinguish character tone marks, kanji, and punctuation from background graphics.\n" +
+                   $"5. Output ONLY the translated text in {targetLang}. Do NOT output original text, markdown formatting blocks, quotes, or explanations.";
         }
 
         public (string type, string baseUrl) GetProviderInfo(string providerName)
@@ -221,7 +258,15 @@ namespace TheOneTranslator.Services
                              string.Join("\n", contextParts) + "\n\n---\nNow: " + prompt;
             }
 
-            var messages = new List<ChatMessage> { new() { Role = "user", Content = fullPrompt } };
+            var messages = new List<ChatMessage>
+            {
+                new()
+                {
+                    Role = "system",
+                    Content = $"You are a professional, accurate translator. Output ONLY the translated text in {targetLang}. Never include chain-of-thought, language detection commentary, preambles, notes, or explanations."
+                },
+                new() { Role = "user", Content = fullPrompt }
+            };
 
             string translation = "";
 
@@ -349,33 +394,151 @@ namespace TheOneTranslator.Services
 
             string original = text;
 
-            // Remove <think>...</think> reasoning blocks from DeepSeek-R1 / reasoning models
-            int startIdx = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
-            while (startIdx >= 0)
+            // 1. Remove XML/Markdown-style thinking and reasoning tags
+            text = StripTag(text, "<think>", "</think>");
+            text = StripTag(text, "<thought>", "</thought>");
+            text = StripTag(text, "<reasoning>", "</reasoning>");
+            text = StripTag(text, "<reflection>", "</reflection>");
+            text = StripTag(text, "[THOUGHT]", "[/THOUGHT]");
+            text = StripTag(text, "[REASONING]", "[/REASONING]");
+            text = StripTag(text, "```thought", "```");
+            text = StripTag(text, "```thinking", "```");
+            text = StripTag(text, "```reasoning", "```");
+
+            // 2. Check for explicit Translation delimiters (e.g. "**Translation:**\n...", "Translation:\n...")
+            string[] translationHeaders = new[]
             {
-                int endIdx = text.IndexOf("</think>", startIdx, StringComparison.OrdinalIgnoreCase);
-                if (endIdx >= 0)
+                "**Final Translation:**",
+                "**Translation:**",
+                "**Translated Text:**",
+                "Final Translation:",
+                "Translation:",
+                "Translated Text:",
+                "### Translation",
+                "## Translation",
+                "Thai Translation:",
+                "Japanese Translation:",
+                "English Translation:"
+            };
+
+            foreach (var header in translationHeaders)
+            {
+                int hIdx = text.LastIndexOf(header, StringComparison.OrdinalIgnoreCase);
+                if (hIdx >= 0)
                 {
-                    text = text.Remove(startIdx, (endIdx + 8) - startIdx);
+                    string candidate = text.Substring(hIdx + header.Length).Trim();
+                    if (!string.IsNullOrWhiteSpace(candidate))
+                    {
+                        text = candidate;
+                        break;
+                    }
                 }
-                else
+            }
+
+            // 3. Multi-paragraph Analytical CoT detection:
+            // Strip un-bracketed chain-of-thought analysis blocks that precede the actual translation
+            var paragraphs = text.Split(new[] { "\r\n\r\n", "\n\n" }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (paragraphs.Length >= 2)
+            {
+                int firstTranslationIdx = -1;
+                for (int i = 0; i < paragraphs.Length; i++)
                 {
-                    text = text.Substring(0, startIdx);
-                    break;
+                    if (!IsCoTAnalysisParagraph(paragraphs[i]))
+                    {
+                        firstTranslationIdx = i;
+                        break;
+                    }
                 }
-                startIdx = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
+
+                if (firstTranslationIdx > 0 && firstTranslationIdx < paragraphs.Length)
+                {
+                    text = string.Join("\n\n", paragraphs.Skip(firstTranslationIdx));
+                }
             }
 
             string trimmed = text.Trim();
-            // If stripping <think> tags completely erased the output, restore the inner text stripped of the tags
+            // If stripping completely erased the output, restore inner text stripped of basic tags
             if (string.IsNullOrWhiteSpace(trimmed))
             {
                 trimmed = original.Replace("<think>", "", StringComparison.OrdinalIgnoreCase)
                                   .Replace("</think>", "", StringComparison.OrdinalIgnoreCase)
+                                  .Replace("<thought>", "", StringComparison.OrdinalIgnoreCase)
+                                  .Replace("</thought>", "", StringComparison.OrdinalIgnoreCase)
                                   .Trim();
             }
 
             return trimmed;
+        }
+
+        private static string StripTag(string input, string openTag, string closeTag)
+        {
+            int startIdx = input.IndexOf(openTag, StringComparison.OrdinalIgnoreCase);
+            while (startIdx >= 0)
+            {
+                int endIdx = input.IndexOf(closeTag, startIdx + openTag.Length, StringComparison.OrdinalIgnoreCase);
+                if (endIdx >= 0)
+                {
+                    input = input.Remove(startIdx, (endIdx + closeTag.Length) - startIdx);
+                }
+                else
+                {
+                    input = input.Substring(0, startIdx);
+                    break;
+                }
+                startIdx = input.IndexOf(openTag, StringComparison.OrdinalIgnoreCase);
+            }
+            return input;
+        }
+
+        private static bool IsCoTAnalysisParagraph(string p)
+        {
+            if (string.IsNullOrWhiteSpace(p)) return false;
+            string s = p.Trim();
+
+            string[] cotPrefixes = new[]
+            {
+                "The provided text is in",
+                "The original text is in",
+                "The source text is in",
+                "The input text is in",
+                "The text is in",
+                "The text appears to be",
+                "The goal is to translate",
+                "Language detected:",
+                "Detected language:",
+                "Identifying the speaker",
+                "The speaker's identity",
+                "Initial translation:",
+                "Initial hypothesis:",
+                "Uncertainty centers on",
+                "The line's origin within",
+                "The core conflict arises from",
+                "Examining terminology:",
+                "Examining Japanese and Korean",
+                "Considering the tone",
+                "Considering Meursault",
+                "Considering Thai dialogue",
+                "The phrase \"",
+                "Translation Rules:",
+                "Return ONLY the translated"
+            };
+
+            foreach (var prefix in cotPrefixes)
+            {
+                if (s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            if (s.Contains("The core conflict arises from the conflicting instructions", StringComparison.OrdinalIgnoreCase) ||
+                s.Contains("compliance with automated test criteria", StringComparison.OrdinalIgnoreCase) ||
+                s.Contains("Observing the \"ONLY the translated text\" constraint", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
         }
 
         // ===================== SESSION SUMMARIZATION =====================
@@ -501,7 +664,8 @@ namespace TheOneTranslator.Services
                 }
 
                 using var streamReader = new StreamReader(await response.Content.ReadAsStreamAsync(cancellationToken));
-                var sb = new StringBuilder();
+                var contentSb = new StringBuilder();
+                var reasoningSb = new StringBuilder();
 
                 string? line;
                 while ((line = await streamReader.ReadLineAsync(cancellationToken)) != null)
@@ -518,28 +682,35 @@ namespace TheOneTranslator.Services
                             if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
                             {
                                 var delta = choices[0].GetProperty("delta");
-                                string? piece = null;
+                                string? contentPiece = null;
+                                string? reasoningPiece = null;
+
                                 if (delta.TryGetProperty("content", out var contentElem) && contentElem.ValueKind == JsonValueKind.String)
                                 {
-                                    piece = contentElem.GetString();
+                                    contentPiece = contentElem.GetString();
                                 }
-                                else if (delta.TryGetProperty("reasoning_content", out var rElem) && rElem.ValueKind == JsonValueKind.String)
+
+                                if (delta.TryGetProperty("reasoning_content", out var rElem) && rElem.ValueKind == JsonValueKind.String)
                                 {
-                                    piece = rElem.GetString();
+                                    reasoningPiece = rElem.GetString();
                                 }
                                 else if (delta.TryGetProperty("reasoning", out var r2Elem) && r2Elem.ValueKind == JsonValueKind.String)
                                 {
-                                    piece = r2Elem.GetString();
+                                    reasoningPiece = r2Elem.GetString();
                                 }
                                 else if (delta.TryGetProperty("thought", out var tElem) && tElem.ValueKind == JsonValueKind.String)
                                 {
-                                    piece = tElem.GetString();
+                                    reasoningPiece = tElem.GetString();
                                 }
 
-                                if (!string.IsNullOrEmpty(piece))
+                                if (!string.IsNullOrEmpty(contentPiece))
                                 {
-                                    sb.Append(piece);
-                                    onChunk?.Invoke(piece);
+                                    contentSb.Append(contentPiece);
+                                    onChunk?.Invoke(contentPiece);
+                                }
+                                else if (!string.IsNullOrEmpty(reasoningPiece))
+                                {
+                                    reasoningSb.Append(reasoningPiece);
                                 }
                             }
                         }
@@ -547,7 +718,13 @@ namespace TheOneTranslator.Services
                     }
                 }
 
-                return sb.ToString();
+                string finalOutput = contentSb.ToString();
+                if (string.IsNullOrWhiteSpace(finalOutput) && reasoningSb.Length > 0)
+                {
+                    finalOutput = CleanReasoningOutput(reasoningSb.ToString());
+                }
+
+                return finalOutput;
             }
             else
             {
@@ -577,7 +754,7 @@ namespace TheOneTranslator.Services
                         else if (msg.TryGetProperty("thought", out var tElem) && tElem.ValueKind == JsonValueKind.String)
                             content = tElem.GetString();
                     }
-                    return content?.Trim() ?? string.Empty;
+                    return CleanReasoningOutput(content?.Trim() ?? string.Empty);
                 }
                 return string.Empty;
             }
@@ -619,8 +796,28 @@ namespace TheOneTranslator.Services
             }
 
             using var doc = JsonDocument.Parse(responseBody);
-            var content = doc.RootElement.GetProperty("content")[0].GetProperty("text").GetString();
-            return content?.Trim() ?? string.Empty;
+            if (doc.RootElement.TryGetProperty("content", out var contentArr) && contentArr.GetArrayLength() > 0)
+            {
+                var sb = new StringBuilder();
+                foreach (var block in contentArr.EnumerateArray())
+                {
+                    if (block.TryGetProperty("type", out var typeElem) && typeElem.GetString() == "text" &&
+                        block.TryGetProperty("text", out var textElem))
+                    {
+                        string? piece = textElem.GetString();
+                        if (!string.IsNullOrEmpty(piece))
+                        {
+                            sb.Append(piece);
+                        }
+                    }
+                }
+                string clText = sb.ToString().Trim();
+                if (!string.IsNullOrEmpty(clText))
+                {
+                    return clText;
+                }
+            }
+            return string.Empty;
         }
 
         private async Task<string> CallGeminiAsync(string baseUrl, string model, string apiKey, List<ChatMessage> messages, int maxTokens, CancellationToken cancellationToken = default)
@@ -671,11 +868,47 @@ namespace TheOneTranslator.Services
             }
 
             using var doc = JsonDocument.Parse(responseBody);
-            var candidates = doc.RootElement.GetProperty("candidates");
-            if (candidates.GetArrayLength() > 0)
+            if (doc.RootElement.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
             {
-                var text = candidates[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
-                return text?.Trim() ?? string.Empty;
+                var candidate = candidates[0];
+                if (candidate.TryGetProperty("content", out var content) &&
+                    content.TryGetProperty("parts", out var parts) &&
+                    parts.GetArrayLength() > 0)
+                {
+                    var contentSb = new StringBuilder();
+                    var thoughtSb = new StringBuilder();
+
+                    foreach (var part in parts.EnumerateArray())
+                    {
+                        bool isThought = false;
+                        if (part.TryGetProperty("thought", out var thElem) && thElem.ValueKind == JsonValueKind.True)
+                        {
+                            isThought = true;
+                        }
+
+                        if (part.TryGetProperty("text", out var textElem))
+                        {
+                            string? piece = textElem.GetString();
+                            if (!string.IsNullOrEmpty(piece))
+                            {
+                                if (isThought)
+                                    thoughtSb.Append(piece);
+                                else
+                                    contentSb.Append(piece);
+                            }
+                        }
+                    }
+
+                    string result = contentSb.ToString().Trim();
+                    if (!string.IsNullOrEmpty(result))
+                    {
+                        return result;
+                    }
+                    if (thoughtSb.Length > 0)
+                    {
+                        return CleanReasoningOutput(thoughtSb.ToString());
+                    }
+                }
             }
 
             return string.Empty;
@@ -897,12 +1130,7 @@ namespace TheOneTranslator.Services
             var (type, baseUrl) = GetProviderInfo(pName);
             var (base64Image, mimeType) = PrepareOptimizedImage(image);
 
-            string translatePrompt = $"You are an expert game dialogue and visual novel translator.\n" +
-                                     $"1. Carefully read all visible dialogue text in this image and translate it directly into {targetLang}.\n" +
-                                     $"2. Preserve character tone, pacing, emotion, and speaker tags (e.g. \"Name: ...\").\n" +
-                                     $"3. Ignore background game UI elements (e.g. '[F] Skip', controller button icons, health bars).\n" +
-                                     $"4. For Thai and Japanese: accurately distinguish character tone marks, kanji, and punctuation from background graphics.\n" +
-                                     $"5. Output ONLY the translated text in {targetLang}. Do NOT output original text, markdown formatting blocks, quotes, or explanations.";
+            string translatePrompt = BuildVisionPrompt(targetLang);
 
             string rawResult = "";
             if (type == "gemini")
@@ -918,7 +1146,35 @@ namespace TheOneTranslator.Services
                 rawResult = await CallOpenAiCompatVisionAsync(baseUrl, pModel, pKey, translatePrompt, base64Image, cancellationToken);
             }
 
-            return CleanReasoningOutput(CleanOcrResult(rawResult));
+            string cleaned = CleanReasoningOutput(CleanOcrResult(rawResult));
+
+            // Save translation interaction to active session
+            if (!string.IsNullOrWhiteSpace(cleaned))
+            {
+                try
+                {
+                    string currentSession = _configService.SessionsData.CurrentSession;
+                    if (!_configService.SessionsData.Sessions.ContainsKey(currentSession))
+                    {
+                        _configService.SessionsData.Sessions[currentSession] = new List<ChatMessage>();
+                    }
+
+                    _configService.SessionsData.Sessions[currentSession].Add(new ChatMessage
+                    {
+                        Role = "user",
+                        Content = $"[AI Vision ➔ {targetLang}]: (Image region captured)"
+                    });
+                    _configService.SessionsData.Sessions[currentSession].Add(new ChatMessage
+                    {
+                        Role = "assistant",
+                        Content = cleaned
+                    });
+                    _configService.SaveSessions();
+                }
+                catch { }
+            }
+
+            return cleaned;
         }
 
         private async Task<string> CallGeminiVisionAsync(string baseUrl, string model, string apiKey, string prompt, string base64Image, CancellationToken cancellationToken = default)
@@ -954,7 +1210,7 @@ namespace TheOneTranslator.Services
                 },
                 generationConfig = new
                 {
-                    maxOutputTokens = 350,
+                    maxOutputTokens = 1000,
                     temperature = 0.0
                 }
             };
@@ -980,19 +1236,39 @@ namespace TheOneTranslator.Services
                     content.TryGetProperty("parts", out var parts) &&
                     parts.GetArrayLength() > 0)
                 {
-                    var sb = new StringBuilder();
+                    var contentSb = new StringBuilder();
+                    var thoughtSb = new StringBuilder();
+
                     foreach (var part in parts.EnumerateArray())
                     {
+                        bool isThought = false;
+                        if (part.TryGetProperty("thought", out var thElem) && thElem.ValueKind == JsonValueKind.True)
+                        {
+                            isThought = true;
+                        }
+
                         if (part.TryGetProperty("text", out var textElem))
                         {
                             string? piece = textElem.GetString();
                             if (!string.IsNullOrEmpty(piece))
                             {
-                                sb.Append(piece);
+                                if (isThought)
+                                    thoughtSb.Append(piece);
+                                else
+                                    contentSb.Append(piece);
                             }
                         }
                     }
-                    return sb.ToString();
+
+                    string result = contentSb.ToString().Trim();
+                    if (!string.IsNullOrEmpty(result))
+                    {
+                        return result;
+                    }
+                    if (thoughtSb.Length > 0)
+                    {
+                        return CleanReasoningOutput(thoughtSb.ToString());
+                    }
                 }
             }
 
@@ -1031,7 +1307,7 @@ namespace TheOneTranslator.Services
                         }
                     }
                 },
-                max_tokens = 350,
+                max_tokens = 1000,
                 temperature = 0.0
             };
 
@@ -1079,7 +1355,7 @@ namespace TheOneTranslator.Services
             var payload = new
             {
                 model = targetModel,
-                max_tokens = 350,
+                max_tokens = 1000,
                 temperature = 0.0,
                 messages = new object[]
                 {
