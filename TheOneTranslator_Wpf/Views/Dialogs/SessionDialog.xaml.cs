@@ -38,15 +38,56 @@ namespace TheOneTranslator.Views.Dialogs
                 return;
             }
 
-            string pname = _configService.Config.Providers.Keys.FirstOrDefault() ?? "Mistral";
+            // 1. Resolve selected active provider first (supports custom providers like Omniroute)
+            string pname = _configService.Config.SelectedProvider;
             string model = "";
             string key = "";
 
-            if (_configService.Config.Providers.TryGetValue(pname, out var ps))
+            if (!string.IsNullOrWhiteSpace(pname))
             {
-                model = ps.SelectedModel;
-                key = ps.ApiKey;
+                if (_configService.Config.CustomProviders.TryGetValue(pname, out var cp))
+                {
+                    model = cp.SelectedModel;
+                    key = cp.ApiKey;
+                }
+                else if (_configService.Config.Providers.TryGetValue(pname, out var ps))
+                {
+                    model = ps.SelectedModel;
+                    key = ps.ApiKey;
+                }
             }
+
+            // 2. If no key, look through custom providers that have an API key configured
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                foreach (var (k, v) in _configService.Config.CustomProviders)
+                {
+                    if (!string.IsNullOrWhiteSpace(v.ApiKey))
+                    {
+                        pname = k;
+                        model = v.SelectedModel;
+                        key = v.ApiKey;
+                        break;
+                    }
+                }
+            }
+
+            // 3. If still no key, look through standard providers that have an API key configured
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                foreach (var (k, v) in _configService.Config.Providers)
+                {
+                    if (!string.IsNullOrWhiteSpace(v.ApiKey))
+                    {
+                        pname = k;
+                        model = v.SelectedModel;
+                        key = v.ApiKey;
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(pname)) pname = "Mistral";
 
             if (string.IsNullOrEmpty(key) && !pname.Contains("Ollama") && !pname.Contains("Local"))
             {

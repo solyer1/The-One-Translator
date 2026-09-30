@@ -348,11 +348,11 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,12,0">
                                 <TextBlock Text="Family" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="LogFontFamilyCombo"/>
+                                <ComboBox x:Name="LogFontFamilyCombo" SelectionChanged="OnLogFontSelectionChanged"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="Size (pt)" FontSize="11" Foreground="#8888AA" Margin="0,0,0,3"/>
-                                <TextBox x:Name="LogFontSizeBox" Text="10"/>
+                                <TextBox x:Name="LogFontSizeBox" Text="13" TextChanged="OnLogFontSizeTextChanged"/>
                             </StackPanel>
                         </Grid>
 
@@ -374,8 +374,10 @@
                         <!-- Live Font Preview -->
                         <Border Background="#0A0A14" CornerRadius="6" Padding="12" BorderBrush="#252545" BorderThickness="1" Margin="0,0,0,16">
                             <StackPanel>
-                                <TextBlock Text="Live Preview:" FontSize="10" Foreground="#8888AA" Margin="0,0,0,4"/>
-                                <TextBlock x:Name="LivePreviewLabel" Text="The quick brown fox jumps over the lazy dog — 1234567890" FontSize="13" Foreground="#E8E8F0"/>
+                                <TextBlock Text="Live Preview (UI Font):" FontSize="10" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <TextBlock x:Name="LivePreviewLabel" Text="The quick brown fox jumps over the lazy dog — 1234567890" FontSize="13" Foreground="#E8E8F0" Margin="0,0,0,8"/>
+                                <TextBlock Text="Live Preview (Log / Output Font):" FontSize="10" Foreground="#8888AA" Margin="0,0,0,3"/>
+                                <TextBlock x:Name="LogPreviewLabel" Text="• [TRANSLATE ➔ English]: Hello World! 1234567890" FontSize="13" Foreground="#00E5A0"/>
                             </StackPanel>
                         </Border>
 

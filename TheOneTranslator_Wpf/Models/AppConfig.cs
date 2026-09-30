@@ -181,7 +181,7 @@ namespace TheOneTranslator.Models
         public string LogFontFamily { get; set; } = "Cascadia Code";
 
         [JsonPropertyName("log_font_size")]
-        public int LogFontSize { get; set; } = 10;
+        public int LogFontSize { get; set; } = 13;
     }
 
     public static class ThemePaletteHelper

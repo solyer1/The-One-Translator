@@ -188,7 +188,7 @@ namespace TheOneTranslator.Services
             var sw = Stopwatch.StartNew();
             try
             {
-                string reply = await TranslateTextAsync("Hello", "French", providerName, model, apiKey);
+                string reply = await TranslateTextAsync("Hello", "French", providerName, model, apiKey, saveToSession: false);
                 sw.Stop();
                 return (true, sw.ElapsedMilliseconds, reply, "");
             }
@@ -200,7 +200,7 @@ namespace TheOneTranslator.Services
         }
 
         // ===================== TRANSLATION FLOW =====================
-        public async Task<string> TranslateTextAsync(string text, string targetLang, string providerName, string model, string apiKey, Action<string>? onChunk = null, CancellationToken cancellationToken = default)
+        public async Task<string> TranslateTextAsync(string text, string targetLang, string providerName, string model, string apiKey, Action<string>? onChunk = null, CancellationToken cancellationToken = default, bool saveToSession = true)
         {
             if (string.IsNullOrWhiteSpace(apiKey) && !providerName.Contains("Ollama") && !providerName.Contains("Local"))
             {
@@ -242,7 +242,35 @@ namespace TheOneTranslator.Services
                 throw new NotSupportedException($"Unknown provider type: {type}");
             }
 
-            return CleanReasoningOutput(translation);
+            string cleaned = CleanReasoningOutput(translation);
+
+            // Save translation interaction to active session so session history includes translate mode too
+            if (saveToSession && !string.IsNullOrWhiteSpace(cleaned))
+            {
+                try
+                {
+                    string currentSession = _configService.SessionsData.CurrentSession;
+                    if (!_configService.SessionsData.Sessions.ContainsKey(currentSession))
+                    {
+                        _configService.SessionsData.Sessions[currentSession] = new List<ChatMessage>();
+                    }
+
+                    _configService.SessionsData.Sessions[currentSession].Add(new ChatMessage
+                    {
+                        Role = "user",
+                        Content = $"[Translate ➔ {targetLang}]: {text}"
+                    });
+                    _configService.SessionsData.Sessions[currentSession].Add(new ChatMessage
+                    {
+                        Role = "assistant",
+                        Content = cleaned
+                    });
+                    _configService.SaveSessions();
+                }
+                catch { }
+            }
+
+            return cleaned;
         }
 
         public async Task<List<OcrTextSegment>> TranslateSegmentsAsync(List<OcrTextSegment> segments, string targetLang, string providerName, string model, string apiKey, CancellationToken cancellationToken = default)
@@ -252,7 +280,7 @@ namespace TheOneTranslator.Services
             // If only 1 segment, translate directly
             if (segments.Count == 1)
             {
-                string tr = await TranslateTextAsync(segments[0].OriginalText, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken);
+                string tr = await TranslateTextAsync(segments[0].OriginalText, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false);
                 segments[0].TranslatedText = tr.Trim();
                 return segments;
             }
@@ -269,7 +297,7 @@ namespace TheOneTranslator.Services
 
             try
             {
-                string reply = await TranslateTextAsync(sb.ToString(), targetLang, providerName, model, apiKey, cancellationToken: cancellationToken);
+                string reply = await TranslateTextAsync(sb.ToString(), targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false);
                 var lines = reply.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
                 var translatedMap = new Dictionary<int, string>();
@@ -305,7 +333,7 @@ namespace TheOneTranslator.Services
                 System.Diagnostics.Debug.WriteLine($"TranslateSegmentsAsync error: {ex.Message}");
                 // Fallback: translate first segment or whole text
                 string joined = string.Join(" ", segments.Select(s => s.OriginalText));
-                string fallbackTr = await TranslateTextAsync(joined, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken);
+                string fallbackTr = await TranslateTextAsync(joined, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false);
                 if (segments.Count > 0)
                 {
                     segments[0].TranslatedText = fallbackTr;
@@ -318,6 +346,8 @@ namespace TheOneTranslator.Services
         public static string CleanReasoningOutput(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return text;
+
+            string original = text;
 
             // Remove <think>...</think> reasoning blocks from DeepSeek-R1 / reasoning models
             int startIdx = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
@@ -336,7 +366,16 @@ namespace TheOneTranslator.Services
                 startIdx = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
             }
 
-            return text.Trim();
+            string trimmed = text.Trim();
+            // If stripping <think> tags completely erased the output, restore the inner text stripped of the tags
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                trimmed = original.Replace("<think>", "", StringComparison.OrdinalIgnoreCase)
+                                  .Replace("</think>", "", StringComparison.OrdinalIgnoreCase)
+                                  .Trim();
+            }
+
+            return trimmed;
         }
 
         // ===================== SESSION SUMMARIZATION =====================
@@ -400,6 +439,11 @@ namespace TheOneTranslator.Services
             else
             {
                 throw new NotSupportedException($"Unknown provider type: {type}");
+            }
+
+            if (string.IsNullOrWhiteSpace(reply))
+            {
+                reply = "(No response text was returned by the AI provider. Please verify your selected model and API status.)";
             }
 
             // On success, append both user message and assistant reply to the session
@@ -471,18 +515,31 @@ namespace TheOneTranslator.Services
                         try
                         {
                             using var doc = JsonDocument.Parse(data);
-                            var choices = doc.RootElement.GetProperty("choices");
-                            if (choices.GetArrayLength() > 0)
+                            if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
                             {
                                 var delta = choices[0].GetProperty("delta");
-                                if (delta.TryGetProperty("content", out var contentElem))
+                                string? piece = null;
+                                if (delta.TryGetProperty("content", out var contentElem) && contentElem.ValueKind == JsonValueKind.String)
                                 {
-                                    string? piece = contentElem.GetString();
-                                    if (!string.IsNullOrEmpty(piece))
-                                    {
-                                        sb.Append(piece);
-                                        onChunk?.Invoke(piece);
-                                    }
+                                    piece = contentElem.GetString();
+                                }
+                                else if (delta.TryGetProperty("reasoning_content", out var rElem) && rElem.ValueKind == JsonValueKind.String)
+                                {
+                                    piece = rElem.GetString();
+                                }
+                                else if (delta.TryGetProperty("reasoning", out var r2Elem) && r2Elem.ValueKind == JsonValueKind.String)
+                                {
+                                    piece = r2Elem.GetString();
+                                }
+                                else if (delta.TryGetProperty("thought", out var tElem) && tElem.ValueKind == JsonValueKind.String)
+                                {
+                                    piece = tElem.GetString();
+                                }
+
+                                if (!string.IsNullOrEmpty(piece))
+                                {
+                                    sb.Append(piece);
+                                    onChunk?.Invoke(piece);
                                 }
                             }
                         }
@@ -503,8 +560,26 @@ namespace TheOneTranslator.Services
                 }
 
                 using var doc = JsonDocument.Parse(responseBody);
-                var content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
-                return content?.Trim() ?? string.Empty;
+                if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+                {
+                    var msg = choices[0].GetProperty("message");
+                    string? content = null;
+                    if (msg.TryGetProperty("content", out var cElem) && cElem.ValueKind == JsonValueKind.String)
+                    {
+                        content = cElem.GetString();
+                    }
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        if (msg.TryGetProperty("reasoning_content", out var rElem) && rElem.ValueKind == JsonValueKind.String)
+                            content = rElem.GetString();
+                        else if (msg.TryGetProperty("reasoning", out var r2Elem) && r2Elem.ValueKind == JsonValueKind.String)
+                            content = r2Elem.GetString();
+                        else if (msg.TryGetProperty("thought", out var tElem) && tElem.ValueKind == JsonValueKind.String)
+                            content = tElem.GetString();
+                    }
+                    return content?.Trim() ?? string.Empty;
+                }
+                return string.Empty;
             }
         }
 

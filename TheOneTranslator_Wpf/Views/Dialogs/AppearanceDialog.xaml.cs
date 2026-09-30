@@ -113,8 +113,8 @@ namespace TheOneTranslator.Views.Dialogs
 
             // 4. Typography
             PopulateFonts();
-            UiFontSizeBox.Text = $"{theme.FontSize}";
-            LogFontSizeBox.Text = $"{theme.LogFontSize}";
+            UiFontSizeBox.Text = $"{(theme.FontSize >= 7 ? theme.FontSize : 10)}";
+            LogFontSizeBox.Text = $"{(theme.LogFontSize >= 7 ? theme.LogFontSize : 13)}";
             CornerSlider.Value = theme.CornerRadius;
             CornerLabel.Text = $"{theme.CornerRadius}px";
             UpdateLivePreview();
@@ -479,6 +479,18 @@ namespace TheOneTranslator.Views.Dialogs
             UpdateLivePreview();
         }
 
+        private void OnLogFontSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isInitialized) return;
+            UpdateLivePreview();
+        }
+
+        private void OnLogFontSizeTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_isInitialized) return;
+            UpdateLivePreview();
+        }
+
         private void OnCornerChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (!_isInitialized) return;
@@ -491,14 +503,26 @@ namespace TheOneTranslator.Views.Dialogs
 
         private void UpdateLivePreview()
         {
-            if (LivePreviewLabel == null) return;
             try
             {
-                string family = UiFontFamilyCombo.SelectedItem as string ?? "Segoe UI";
-                if (int.TryParse(UiFontSizeBox.Text.Trim(), out int sz) && sz >= 7 && sz <= 36)
+                if (LivePreviewLabel != null && UiFontFamilyCombo != null && UiFontSizeBox != null)
                 {
-                    LivePreviewLabel.FontFamily = new FontFamily(family);
-                    LivePreviewLabel.FontSize = sz + 2;
+                    string family = UiFontFamilyCombo.SelectedItem as string ?? "Segoe UI";
+                    if (int.TryParse(UiFontSizeBox.Text.Trim(), out int sz) && sz >= 7 && sz <= 36)
+                    {
+                        LivePreviewLabel.FontFamily = new FontFamily(family);
+                        LivePreviewLabel.FontSize = sz + 2;
+                    }
+                }
+
+                if (LogPreviewLabel != null && LogFontFamilyCombo != null && LogFontSizeBox != null)
+                {
+                    string logFamily = LogFontFamilyCombo.SelectedItem as string ?? "Cascadia Code";
+                    if (int.TryParse(LogFontSizeBox.Text.Trim(), out int lsz) && lsz >= 7 && lsz <= 36)
+                    {
+                        LogPreviewLabel.FontFamily = new FontFamily(logFamily);
+                        LogPreviewLabel.FontSize = lsz;
+                    }
                 }
             }
             catch { }
@@ -532,10 +556,10 @@ namespace TheOneTranslator.Views.Dialogs
         {
             var theme = _configService.Config.Theme;
             theme.FontFamily = UiFontFamilyCombo.SelectedItem as string ?? "Segoe UI";
-            if (int.TryParse(UiFontSizeBox.Text.Trim(), out int sz)) theme.FontSize = sz;
+            if (int.TryParse(UiFontSizeBox.Text.Trim(), out int sz) && sz >= 7 && sz <= 36) theme.FontSize = sz;
 
             theme.LogFontFamily = LogFontFamilyCombo.SelectedItem as string ?? "Cascadia Code";
-            if (int.TryParse(LogFontSizeBox.Text.Trim(), out int lsz)) theme.LogFontSize = lsz;
+            if (int.TryParse(LogFontSizeBox.Text.Trim(), out int lsz) && lsz >= 7 && lsz <= 36) theme.LogFontSize = lsz;
 
             theme.CornerRadius = (int)CornerSlider.Value;
 
@@ -548,7 +572,7 @@ namespace TheOneTranslator.Views.Dialogs
             UiFontFamilyCombo.SelectedItem = "Segoe UI";
             UiFontSizeBox.Text = "10";
             LogFontFamilyCombo.SelectedItem = "Cascadia Code";
-            LogFontSizeBox.Text = "10";
+            LogFontSizeBox.Text = "13";
             CornerSlider.Value = 12;
             OnApplyFontsClicked(sender, e);
         }

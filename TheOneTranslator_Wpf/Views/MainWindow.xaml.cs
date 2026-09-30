@@ -114,6 +114,7 @@ namespace TheOneTranslator.Views
             {
                 FontSize = theme.FontSize;
             }
+            UpdateLogStreamFonts();
 
             // 2. Corner Radius
             int cr = Math.Clamp(theme.CornerRadius, 0, 28);
@@ -980,14 +981,104 @@ namespace TheOneTranslator.Views
             }
         }
 
-        // ===================== LOG RENDERING =====================
+        // ===================== LOG TYPOGRAPHY & RENDERING =====================
+        private System.Windows.Media.FontFamily GetLogFontFamily()
+        {
+            var theme = _configService.Config.Theme;
+            if (!string.IsNullOrWhiteSpace(theme?.LogFontFamily))
+            {
+                try { return new System.Windows.Media.FontFamily(theme.LogFontFamily); } catch { }
+            }
+            return FontFamily;
+        }
+
+        private double GetLogFontSize()
+        {
+            var theme = _configService.Config.Theme;
+            int sz = theme?.LogFontSize ?? 13;
+            if (sz < 7 || sz > 36) sz = 13;
+            return sz;
+        }
+
+        private void UpdateLogStreamFonts()
+        {
+            var family = GetLogFontFamily();
+            double size = GetLogFontSize();
+
+            if (QuickTranslateTextBox != null)
+            {
+                QuickTranslateTextBox.FontFamily = family;
+                QuickTranslateTextBox.FontSize = size;
+            }
+            if (ChatInputTextBox != null)
+            {
+                ChatInputTextBox.FontFamily = family;
+                ChatInputTextBox.FontSize = size;
+            }
+
+            if (LogStreamPanel == null) return;
+
+            foreach (UIElement child in LogStreamPanel.Children)
+            {
+                ApplyLogFontToElement(child, family, size);
+            }
+        }
+
+        private void ApplyLogFontToElement(UIElement element, System.Windows.Media.FontFamily family, double size)
+        {
+            if (element is TextBlock tb)
+            {
+                string tag = tb.Tag as string ?? "";
+                if (tag == "LogContent")
+                {
+                    tb.FontFamily = family;
+                    tb.FontSize = size;
+                }
+                else if (tag == "LogHeader")
+                {
+                    tb.FontSize = Math.Max(9, size - 3);
+                }
+                else if (tag == "LogSystem")
+                {
+                    tb.FontFamily = family;
+                    tb.FontSize = Math.Max(10, size - 1);
+                }
+                else
+                {
+                    tb.FontFamily = family;
+                    tb.FontSize = size;
+                }
+            }
+            else if (element is Button btn)
+            {
+                string tag = btn.Tag as string ?? "";
+                if (tag == "LogBtn")
+                {
+                    btn.FontSize = Math.Max(9, size - 2);
+                }
+            }
+            else if (element is Border border && border.Child != null)
+            {
+                ApplyLogFontToElement(border.Child, family, size);
+            }
+            else if (element is Panel panel)
+            {
+                foreach (UIElement sub in panel.Children)
+                {
+                    ApplyLogFontToElement(sub, family, size);
+                }
+            }
+        }
+
         private void LogSystem(string message)
         {
             var text = new TextBlock
             {
                 Text = $"• {message}",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA")),
-                FontSize = 12,
+                FontFamily = GetLogFontFamily(),
+                FontSize = Math.Max(10, GetLogFontSize() - 1),
+                Tag = "LogSystem",
                 Margin = new Thickness(0, 3, 0, 3),
                 TextWrapping = TextWrapping.Wrap
             };
@@ -1001,8 +1092,10 @@ namespace TheOneTranslator.Views
             {
                 Text = $"✔ {message}",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
-                FontSize = 12,
+                FontFamily = GetLogFontFamily(),
+                FontSize = Math.Max(10, GetLogFontSize() - 1),
                 FontWeight = FontWeights.SemiBold,
+                Tag = "LogSystem",
                 Margin = new Thickness(0, 3, 0, 3),
                 TextWrapping = TextWrapping.Wrap
             };
@@ -1016,7 +1109,9 @@ namespace TheOneTranslator.Views
             {
                 Text = message,
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFD166")),
-                FontSize = 12,
+                FontFamily = GetLogFontFamily(),
+                FontSize = Math.Max(10, GetLogFontSize() - 1),
+                Tag = "LogSystem",
                 Margin = new Thickness(0, 3, 0, 3),
                 TextWrapping = TextWrapping.Wrap
             };
@@ -1030,7 +1125,9 @@ namespace TheOneTranslator.Views
             {
                 Text = message,
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF5F6D")),
-                FontSize = 12,
+                FontFamily = GetLogFontFamily(),
+                FontSize = Math.Max(10, GetLogFontSize() - 1),
+                Tag = "LogSystem",
                 Margin = new Thickness(0, 3, 0, 3),
                 TextWrapping = TextWrapping.Wrap
             };
@@ -1055,7 +1152,8 @@ namespace TheOneTranslator.Views
             {
                 Text = "CAPTURED ORIGINAL:",
                 FontWeight = FontWeights.Bold,
-                FontSize = 10,
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                Tag = "LogHeader",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#5BC0EB")),
                 Margin = new Thickness(0, 0, 0, 4)
             });
@@ -1063,7 +1161,9 @@ namespace TheOneTranslator.Views
             {
                 Text = original,
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0")),
-                FontSize = 13,
+                FontFamily = GetLogFontFamily(),
+                FontSize = GetLogFontSize(),
+                Tag = "LogContent",
                 TextWrapping = TextWrapping.Wrap
             });
             border.Child = sp;
@@ -1090,7 +1190,8 @@ namespace TheOneTranslator.Views
             {
                 Text = "AI TRANSLATION (STREAMING...):",
                 FontWeight = FontWeights.Bold,
-                FontSize = 10,
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                Tag = "LogHeader",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 Margin = new Thickness(0, 0, 0, 4)
             };
@@ -1100,7 +1201,9 @@ namespace TheOneTranslator.Views
             {
                 Text = "",
                 Foreground = Brushes.White,
-                FontSize = 13,
+                FontFamily = GetLogFontFamily(),
+                FontSize = GetLogFontSize(),
+                Tag = "LogContent",
                 TextWrapping = TextWrapping.Wrap
             };
 
@@ -1113,7 +1216,8 @@ namespace TheOneTranslator.Views
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
-                FontSize = 11,
+                FontSize = Math.Max(9, GetLogFontSize() - 2),
+                Tag = "LogBtn",
                 Margin = new Thickness(0, 0, 8, 0)
             };
             speakBtn.Click += (s, e) => { SpeechService.SpeakTextAsync(contentBlock.Text); };
@@ -1125,7 +1229,8 @@ namespace TheOneTranslator.Views
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
-                FontSize = 11
+                FontSize = Math.Max(9, GetLogFontSize() - 2),
+                Tag = "LogBtn"
             };
             copyBtn.Click += (s, e) => { try { Clipboard.SetText(contentBlock.Text); } catch { } };
 
@@ -1177,22 +1282,60 @@ namespace TheOneTranslator.Views
             };
 
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock
+            var headerGrid = new Grid();
+            var titleBlock = new TextBlock
             {
-                Text = sender.ToUpperInvariant(),
+                Text = $"{sender.ToUpperInvariant()} (THINKING...):",
                 FontWeight = FontWeights.Bold,
-                FontSize = 10,
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                Tag = "LogHeader",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 Margin = new Thickness(0, 0, 0, 4)
-            });
+            };
+            headerGrid.Children.Add(titleBlock);
 
             var contentBlock = new TextBlock
             {
                 Text = "",
                 Foreground = Brushes.White,
-                FontSize = 13,
+                FontFamily = GetLogFontFamily(),
+                FontSize = GetLogFontSize(),
+                Tag = "LogContent",
                 TextWrapping = TextWrapping.Wrap
             };
+
+            var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+
+            var speakBtn = new Button
+            {
+                Content = "🔊 Speak",
+                Background = Brushes.Transparent,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                FontSize = Math.Max(9, GetLogFontSize() - 2),
+                Tag = "LogBtn",
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            speakBtn.Click += (s, e) => { SpeechService.SpeakTextAsync(contentBlock.Text); };
+
+            var copyBtn = new Button
+            {
+                Content = "📋 Copy",
+                Background = Brushes.Transparent,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                FontSize = Math.Max(9, GetLogFontSize() - 2),
+                Tag = "LogBtn"
+            };
+            copyBtn.Click += (s, e) => { try { Clipboard.SetText(contentBlock.Text); } catch { } };
+
+            btnPanel.Children.Add(speakBtn);
+            btnPanel.Children.Add(copyBtn);
+            headerGrid.Children.Add(btnPanel);
+
+            sp.Children.Add(headerGrid);
             sp.Children.Add(contentBlock);
             border.Child = sp;
 
@@ -1213,6 +1356,7 @@ namespace TheOneTranslator.Views
                 Dispatcher.Invoke(() =>
                 {
                     contentBlock.Text = full;
+                    titleBlock.Text = sender.ToUpperInvariant() + ":";
                     ScrollToBottom();
                 });
             }
@@ -1562,7 +1706,8 @@ namespace TheOneTranslator.Views
             {
                 Text = "AI TRANSLATION:",
                 FontWeight = FontWeights.Bold,
-                FontSize = 10,
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                Tag = "LogHeader",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 Margin = new Thickness(0, 0, 0, 4)
             });
@@ -1576,7 +1721,8 @@ namespace TheOneTranslator.Views
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
-                FontSize = 11,
+                FontSize = Math.Max(9, GetLogFontSize() - 2),
+                Tag = "LogBtn",
                 Margin = new Thickness(0, 0, 8, 0)
             };
             speakBtn.Click += (s, e) => { SpeechService.SpeakTextAsync(translated); };
@@ -1588,7 +1734,8 @@ namespace TheOneTranslator.Views
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
-                FontSize = 11
+                FontSize = Math.Max(9, GetLogFontSize() - 2),
+                Tag = "LogBtn"
             };
             copyBtn.Click += (s, e) => { try { Clipboard.SetText(translated); } catch { } };
 
@@ -1601,7 +1748,9 @@ namespace TheOneTranslator.Views
             {
                 Text = translated,
                 Foreground = Brushes.White,
-                FontSize = 13,
+                FontFamily = GetLogFontFamily(),
+                FontSize = GetLogFontSize(),
+                Tag = "LogContent",
                 TextWrapping = TextWrapping.Wrap
             });
             border.Child = sp;
@@ -1629,19 +1778,59 @@ namespace TheOneTranslator.Views
             };
 
             var sp = new StackPanel();
-            sp.Children.Add(new TextBlock
+            var headerGrid = new Grid();
+            headerGrid.Children.Add(new TextBlock
             {
                 Text = sender.ToUpperInvariant(),
                 FontWeight = FontWeights.Bold,
-                FontSize = 10,
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                Tag = "LogHeader",
                 Foreground = isUser ? Brushes.White : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 Margin = new Thickness(0, 0, 0, 4)
             });
+
+            if (!isUser)
+            {
+                var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+
+                var speakBtn = new Button
+                {
+                    Content = "🔊 Speak",
+                    Background = Brushes.Transparent,
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                    BorderThickness = new Thickness(0),
+                    Cursor = Cursors.Hand,
+                    FontSize = Math.Max(9, GetLogFontSize() - 2),
+                    Tag = "LogBtn",
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                speakBtn.Click += (s, e) => { SpeechService.SpeakTextAsync(content); };
+
+                var copyBtn = new Button
+                {
+                    Content = "📋 Copy",
+                    Background = Brushes.Transparent,
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                    BorderThickness = new Thickness(0),
+                    Cursor = Cursors.Hand,
+                    FontSize = Math.Max(9, GetLogFontSize() - 2),
+                    Tag = "LogBtn"
+                };
+                copyBtn.Click += (s, e) => { try { Clipboard.SetText(content); } catch { } };
+
+                btnPanel.Children.Add(speakBtn);
+                btnPanel.Children.Add(copyBtn);
+                headerGrid.Children.Add(btnPanel);
+            }
+
+            sp.Children.Add(headerGrid);
             sp.Children.Add(new TextBlock
             {
                 Text = content,
                 Foreground = Brushes.White,
-                FontSize = 13,
+                FontFamily = GetLogFontFamily(),
+                FontSize = GetLogFontSize(),
+                Tag = "LogContent",
                 TextWrapping = TextWrapping.Wrap
             });
             border.Child = sp;
