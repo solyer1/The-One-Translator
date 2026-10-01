@@ -131,11 +131,64 @@ namespace TheOneTranslator.Views
                 _isInitializing = false;
             }
 
+            // Populate Prompts
+            RefreshStudioPrompts();
+
             // Register key bindings for Hold Space to peek
             PreviewKeyDown += OnWindowPreviewKeyDown;
             PreviewKeyUp += OnWindowPreviewKeyUp;
 
             StatusMessageLabel.Text = "Mode: Comic Bubble • Speech bubbles for manga scans and webtoons.";
+            ApplyLocalization();
+        }
+
+        private void RefreshStudioPrompts()
+        {
+            var promptKeys = _configService.Config.CustomPrompts.Keys.ToList();
+            if (!promptKeys.Contains("Default Translation"))
+            {
+                promptKeys.Insert(0, "Default Translation");
+            }
+            StudioPromptComboBox.ItemsSource = promptKeys;
+            string selected = _configService.Config.SelectedPromptName;
+            StudioPromptComboBox.SelectedItem = promptKeys.Contains(selected) ? selected : promptKeys.FirstOrDefault();
+        }
+
+        private void OnStudioPromptChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing) return;
+            if (StudioPromptComboBox.SelectedItem is string promptName && !string.IsNullOrWhiteSpace(promptName))
+            {
+                _configService.Config.SelectedPromptName = promptName;
+                _configService.SaveConfig();
+            }
+        }
+
+        private void OnEditPromptsClicked(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Dialogs.PromptEditorDialog(_configService) { Owner = this };
+            if (dialog.ShowDialog() == true)
+            {
+                RefreshStudioPrompts();
+            }
+        }
+
+        private void ApplyLocalization()
+        {
+            if (LocalizationService.Instance.IsThai)
+            {
+                StudioPromptTitleLabel.Text = LocalizationService.Instance.T("Manga_Prompt_Label", "คำสั่ง:");
+                StudioPromptComboBox.ToolTip = LocalizationService.Instance.T("Manga_Prompt_Tooltip", "เลือกสไตล์คำสั่งการแปล (บุคลิกตัวละคร/น้ำเสียง/พจนานุกรม) สำหรับมังงะสตูดิโอ");
+                EditPromptBtn.ToolTip = LocalizationService.Instance.T("Manga_Prompt_Edit_Tooltip", "แก้ไขหรือสร้างชุดคำสั่งแปลภาษาใหม่");
+                TargetLangTitleLabel.Text = "ภาษา:";
+                TranslateCurrentBtn.Content = "⚡ แปลหน้านี้";
+                TranslateAllBtn.Content = "⚡ แปลทั้งหมด (ชุด)";
+                PeekOriginalBtn.Content = "👁️ ดูภาพต้นฉบับ";
+                SplitSliderToggleBtn.Content = "↔ แถบเปรียบเทียบ";
+                SideBySideBtn.Content = "◫ คู่ขนาน";
+                EditModeToggleBtn.Content = "🎨 โหมดแก้ไข";
+                StatusMessageLabel.Text = "โหมด: มังงะบอลลูน • ใส่คำแปลในบอลลูนคำพูดสำหรับมังงะและเว็บตูน";
+            }
         }
 
         private void PopulateModelsForProvider(string pname, string? preferredModel = null)
@@ -883,6 +936,7 @@ namespace TheOneTranslator.Views
             _activeCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
             string targetLang = TargetLangComboBox.SelectedItem as string ?? "English";
+            string? promptName = StudioPromptComboBox.SelectedItem as string;
             var (pname, model, apiKey) = GetActiveVisionProvider();
 
             try
@@ -894,7 +948,8 @@ namespace TheOneTranslator.Views
                     pname,
                     model,
                     apiKey,
-                    _activeCts.Token);
+                    promptName: promptName,
+                    ct: _activeCts.Token);
 
                 item.Bubbles = bubbles;
 

@@ -29,11 +29,11 @@ namespace TheOneTranslator.Services
             _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
         }
 
-        public string BuildPrompt(string text, string targetLang)
+        public string BuildPrompt(string text, string targetLang, string? promptName = null)
         {
             string template = "Detect the language of the following text and translate it to {target_lang}. Return only the translated text, no explanations or preamble:\n{text}";
 
-            string selected = _configService.Config.SelectedPromptName;
+            string selected = !string.IsNullOrWhiteSpace(promptName) ? promptName : _configService.Config.SelectedPromptName;
             if (!string.IsNullOrWhiteSpace(selected) &&
                 _configService.Config.CustomPrompts.TryGetValue(selected, out string? customTpl) &&
                 !string.IsNullOrWhiteSpace(customTpl))
@@ -52,33 +52,61 @@ namespace TheOneTranslator.Services
             return prompt;
         }
 
-        public string BuildVisionPrompt(string targetLang)
+        public string GetCustomPromptGuidelines(string? promptName, string targetLang)
         {
-            string prompt = "";
-            string selected = _configService.Config.SelectedPromptName;
-            if (!string.IsNullOrWhiteSpace(selected) &&
-                _configService.Config.CustomPrompts.TryGetValue(selected, out string? customTpl) &&
-                !string.IsNullOrWhiteSpace(customTpl))
-            {
-                string defaultGenericTpl = "Detect the language of the following text and translate it to {target_lang}. Return only the translated text, no explanations or preamble:\n{text}";
-                if (selected != "Default Translation" || customTpl.Trim() != defaultGenericTpl.Trim())
-                {
-                    string visionSource = "Read and translate all visible dialogue and text in the provided image.";
-                    prompt = customTpl.Replace("{target_lang}", targetLang);
-                    if (prompt.Contains("{text}"))
-                    {
-                        prompt = prompt.Replace("{text}", visionSource);
-                    }
-                    else
-                    {
-                        prompt = prompt + "\n\n" + visionSource;
-                    }
+            string pName = !string.IsNullOrWhiteSpace(promptName) ? promptName : _configService.Config.SelectedPromptName;
+            if (string.IsNullOrWhiteSpace(pName)) return "";
 
-                    prompt += $"\n\nOutput ONLY the final translated text in {targetLang}. Do NOT include original text, explanations, notes, or preamble.";
-                }
+            if (!_configService.Config.CustomPrompts.TryGetValue(pName, out string? tpl) || string.IsNullOrWhiteSpace(tpl))
+            {
+                return "";
             }
 
-            if (string.IsNullOrEmpty(prompt))
+            string defaultGenericTpl = "Detect the language of the following text and translate it to {target_lang}. Return only the translated text, no explanations or preamble:\n{text}";
+            if (pName == "Default Translation" && tpl.Trim() == defaultGenericTpl.Trim())
+            {
+                return "";
+            }
+
+            string cleaned = tpl.Replace("{target_lang}", targetLang);
+            cleaned = cleaned.Replace("{text}", "");
+
+            var lines = cleaned.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+            var keptLines = new List<string>();
+
+            foreach (var line in lines)
+            {
+                string tr = line.Trim();
+                if (tr.StartsWith("Detect the language", StringComparison.OrdinalIgnoreCase) && tr.EndsWith(":"))
+                    continue;
+                if (tr.StartsWith("Return ONLY the translated text", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (tr.StartsWith("Return only the translated text", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                keptLines.Add(line);
+            }
+
+            return string.Join("\n", keptLines).Trim();
+        }
+
+        public string BuildVisionPrompt(string targetLang, string? promptName = null)
+        {
+            string customRules = GetCustomPromptGuidelines(promptName, targetLang);
+            string prompt = "";
+
+            if (!string.IsNullOrWhiteSpace(customRules))
+            {
+                prompt = $"You are an expert game dialogue, visual novel, and comic translator.\n" +
+                         $"1. Carefully read all visible dialogue and text in this image and translate directly into {targetLang}.\n\n" +
+                         $"[CUSTOM TRANSLATION INSTRUCTIONS & STYLE GUIDELINES]\n" +
+                         $"{customRules}\n" +
+                         $"[END CUSTOM INSTRUCTIONS]\n\n" +
+                         $"2. Preserve character tone, pacing, emotion, and speaker tags (e.g. \"Name: ...\").\n" +
+                         $"3. Ignore background game UI elements (e.g. '[F] Skip', controller button icons, health bars).\n" +
+                         $"4. For Thai and Japanese: accurately distinguish character tone marks, kanji, and punctuation from background graphics.\n" +
+                         $"5. Output ONLY the translated text in {targetLang}. Do NOT output original text, markdown formatting blocks, quotes, or explanations.";
+            }
+            else
             {
                 // Standard optimized visual novel / game dialogue vision prompt
                 prompt = $"You are an expert game dialogue and visual novel translator.\n" +
@@ -452,7 +480,7 @@ namespace TheOneTranslator.Services
         }
 
         // ===================== TRANSLATION FLOW =====================
-        public async Task<string> TranslateTextAsync(string text, string targetLang, string providerName, string model, string apiKey, Action<string>? onChunk = null, CancellationToken cancellationToken = default, bool saveToSession = true)
+        public async Task<string> TranslateTextAsync(string text, string targetLang, string providerName, string model, string apiKey, Action<string>? onChunk = null, CancellationToken cancellationToken = default, bool saveToSession = true, string? promptName = null)
         {
             var (type, baseUrl) = GetProviderInfo(providerName);
 
@@ -482,7 +510,7 @@ namespace TheOneTranslator.Services
                 return freeCleaned;
             }
 
-            string prompt = BuildPrompt(text, targetLang);
+            string prompt = BuildPrompt(text, targetLang, promptName);
 
             // Small context window (4 recent messages) for tone consistency
             var recent = _contextManager.BuildContextMessages(prompt, mode: "translate");
@@ -555,31 +583,49 @@ namespace TheOneTranslator.Services
             return cleaned;
         }
 
-        public async Task<List<OcrTextSegment>> TranslateSegmentsAsync(List<OcrTextSegment> segments, string targetLang, string providerName, string model, string apiKey, CancellationToken cancellationToken = default)
+        public Task<List<OcrTextSegment>> TranslateSegmentsAsync(List<OcrTextSegment> segments, string targetLang, string providerName, string model, string apiKey, CancellationToken cancellationToken = default)
+            => TranslateSegmentsAsync(segments, targetLang, providerName, model, apiKey, promptName: null, cancellationToken);
+
+        public async Task<List<OcrTextSegment>> TranslateSegmentsAsync(List<OcrTextSegment> segments, string targetLang, string providerName, string model, string apiKey, string? promptName, CancellationToken cancellationToken = default)
         {
             if (segments == null || segments.Count == 0) return new List<OcrTextSegment>();
 
             // If only 1 segment, translate directly
             if (segments.Count == 1)
             {
-                string tr = await TranslateTextAsync(segments[0].OriginalText, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false);
-                segments[0].TranslatedText = tr.Trim();
+                string tr = await TranslateTextAsync(segments[0].OriginalText, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false, promptName: promptName);
+                segments[0].TranslatedText = ApplyGlossaryPostCorrection(tr.Trim(), targetLang);
                 return segments;
             }
 
             // Batch translation prompt to preserve narrative dialogue context across lines
+            string customRules = GetCustomPromptGuidelines(promptName, targetLang);
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"You are an expert game and visual novel translator. Translate each numbered line into {targetLang}.");
-            sb.AppendLine("Preserve character tone and pacing. Keep each translation on its matching numbered line (e.g. 1. ... 2. ...). Do NOT output original text, explanations, or notes.");
+            sb.AppendLine($"You are an expert game, comic, and visual novel translator. Translate each numbered line into {targetLang}.");
+            if (!string.IsNullOrWhiteSpace(customRules))
+            {
+                sb.AppendLine();
+                sb.AppendLine("[CUSTOM TRANSLATION INSTRUCTIONS & STYLE GUIDELINES]");
+                sb.AppendLine(customRules);
+                sb.AppendLine("[END CUSTOM INSTRUCTIONS]");
+                sb.AppendLine();
+            }
+            sb.AppendLine("Preserve character tone, personality, and pacing. Keep each translation on its matching numbered line (e.g. 1. ... 2. ...). Do NOT output original text, explanations, or notes.");
             sb.AppendLine();
             for (int i = 0; i < segments.Count; i++)
             {
                 sb.AppendLine($"{i + 1}. {segments[i].OriginalText}");
             }
 
+            string glossarySection = BuildGlossaryPromptSection(string.Join(" ", segments.Select(s => s.OriginalText)));
+            if (!string.IsNullOrEmpty(glossarySection))
+            {
+                sb.AppendLine(glossarySection);
+            }
+
             try
             {
-                string reply = await TranslateTextAsync(sb.ToString(), targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false);
+                string reply = await TranslateTextAsync(sb.ToString(), targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false, promptName: promptName);
                 var lines = reply.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
                 var translatedMap = new Dictionary<int, string>();
@@ -596,18 +642,20 @@ namespace TheOneTranslator.Services
 
                 for (int i = 0; i < segments.Count; i++)
                 {
+                    string trCandidate;
                     if (translatedMap.TryGetValue(i, out var tr) && !string.IsNullOrWhiteSpace(tr))
                     {
-                        segments[i].TranslatedText = tr;
+                        trCandidate = tr;
                     }
                     else if (i < lines.Length && !string.IsNullOrWhiteSpace(lines[i]))
                     {
-                        segments[i].TranslatedText = lines[i].Trim();
+                        trCandidate = lines[i].Trim();
                     }
                     else
                     {
-                        segments[i].TranslatedText = segments[i].OriginalText;
+                        trCandidate = segments[i].OriginalText;
                     }
+                    segments[i].TranslatedText = ApplyGlossaryPostCorrection(trCandidate, targetLang);
                 }
             }
             catch (Exception ex)
@@ -615,10 +663,10 @@ namespace TheOneTranslator.Services
                 System.Diagnostics.Debug.WriteLine($"TranslateSegmentsAsync error: {ex.Message}");
                 // Fallback: translate first segment or whole text
                 string joined = string.Join(" ", segments.Select(s => s.OriginalText));
-                string fallbackTr = await TranslateTextAsync(joined, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false);
+                string fallbackTr = await TranslateTextAsync(joined, targetLang, providerName, model, apiKey, cancellationToken: cancellationToken, saveToSession: false, promptName: promptName);
                 if (segments.Count > 0)
                 {
-                    segments[0].TranslatedText = fallbackTr;
+                    segments[0].TranslatedText = ApplyGlossaryPostCorrection(fallbackTr, targetLang);
                 }
             }
 
@@ -1363,7 +1411,10 @@ namespace TheOneTranslator.Services
             return CleanOcrResult(rawResult);
         }
 
-        public async Task<string> TranslateImageDirectAsync(Bitmap image, string targetLang, string providerName, string model, string apiKey, CancellationToken cancellationToken = default)
+        public Task<string> TranslateImageDirectAsync(Bitmap image, string targetLang, string providerName, string model, string apiKey, CancellationToken cancellationToken = default)
+            => TranslateImageDirectAsync(image, targetLang, providerName, model, apiKey, promptName: null, cancellationToken);
+
+        public async Task<string> TranslateImageDirectAsync(Bitmap image, string targetLang, string providerName, string model, string apiKey, string? promptName, CancellationToken cancellationToken = default)
         {
             var resolved = FindBestVisionProvider(providerName, model, apiKey);
             if (resolved == null)
@@ -1375,7 +1426,7 @@ namespace TheOneTranslator.Services
             var (type, baseUrl) = GetProviderInfo(pName);
             var (base64Image, mimeType) = PrepareOptimizedImage(image);
 
-            string translatePrompt = BuildVisionPrompt(targetLang);
+            string translatePrompt = BuildVisionPrompt(targetLang, promptName);
 
             string rawResult = "";
             if (type == "gemini")

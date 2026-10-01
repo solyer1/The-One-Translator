@@ -175,8 +175,17 @@
 
                 <!-- Target Language -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="TO:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="TargetLangTitleLabel" Text="TO:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <ComboBox x:Name="TargetLangComboBox" Width="130" Height="28" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                </StackPanel>
+
+                <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>
+
+                <!-- Custom Prompt Selector -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock x:Name="StudioPromptTitleLabel" Text="PROMPT:" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="StudioPromptComboBox" Width="145" Height="28" VerticalContentAlignment="Center" Margin="0,0,4,0" SelectionChanged="OnStudioPromptChanged" ToolTip="Select custom prompt instructions/tone for Manga Studio"/>
+                    <Button x:Name="EditPromptBtn" Content="✏️" Click="OnEditPromptsClicked" Style="{StaticResource ToolbarIconBtn}" Width="28" ToolTip="Edit Prompt Presets"/>
                 </StackPanel>
 
                 <Separator Background="#353555" Margin="6,2,10,2" Width="1" Height="22"/>

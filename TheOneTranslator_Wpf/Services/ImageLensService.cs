@@ -33,6 +33,16 @@ namespace TheOneTranslator.Services
             _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         }
 
+        public Task<List<MangaTextBubble>> TranslateImageAsync(
+            Bitmap image,
+            string targetLang,
+            bool isMangaMode,
+            string providerName,
+            string model,
+            string apiKey,
+            CancellationToken ct = default)
+            => TranslateImageAsync(image, targetLang, isMangaMode, providerName, model, apiKey, null, ct);
+
         public async Task<List<MangaTextBubble>> TranslateImageAsync(
             Bitmap image,
             string targetLang,
@@ -40,6 +50,7 @@ namespace TheOneTranslator.Services
             string providerName,
             string model,
             string apiKey,
+            string? promptName,
             CancellationToken ct = default)
         {
             if (image == null) return new List<MangaTextBubble>();
@@ -79,46 +90,77 @@ namespace TheOneTranslator.Services
             var (type, baseUrl) = _aiService.GetProviderInfo(pName);
             var (base64Image, mimeType) = AiService.PrepareOptimizedImage(image);
 
+            string customRules = _aiService.GetCustomPromptGuidelines(promptName, targetLang);
+            string glossarySection = _aiService.BuildGlossaryPromptSection();
+
             string promptText;
             if (isMangaMode)
             {
-                promptText =
-                    $"You are an expert manga, manhwa, and comic translator.\n" +
-                    $"1. Identify all dialogue text, speech bubbles, thought clouds, and captions in this comic page.\n" +
-                    $"2. Read panels in traditional manga order: Top-to-Bottom, Right-to-Left (tategaki vertical text).\n" +
-                    $"3. Translate each text region into {targetLang}. Preserve emotional tone, character personality, and comic voice.\n" +
-                    $"4. In \"original\", transcribe the exact original text.\n" +
-                    $"5. In \"translated\", format line breaks with \\n so the dialogue fits naturally in the exact same text region.\n" +
-                    $"6. Set \"type\" to: \"speech\" (dialogue), \"narration\" (square caption boxes), \"thought\" (cloud bubbles), or \"sfx\" (sound effects).\n" +
-                    $"7. \"box\": [ymin, xmin, ymax, xmax] MUST PRECISELY ENCLOSE THE ORIGINAL TEXT LINES (from the top of the first word to the bottom of the last word, from the leftmost character to the rightmost character) so the original text can be painted over with the background color and replaced with the translation on the exact coordinates.\n" +
-                    $"8. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences, notes, or explanations:\n" +
-                    $"[\n" +
-                    $"  {{\n" +
-                    $"    \"original\": \"raw text\",\n" +
-                    $"    \"translated\": \"line1\\nline2\",\n" +
-                    $"    \"box\": [ymin, xmin, ymax, xmax],\n" +
-                    $"    \"type\": \"speech\"\n" +
-                    $"  }}\n" +
-                    $"]\n" +
-                    $"Note: [ymin, xmin, ymax, xmax] are normalized coordinates from 0.0 to 1.0 bounding the text.";
+                var sbManga = new StringBuilder();
+                sbManga.AppendLine("You are an expert manga, manhwa, and comic translator.");
+                sbManga.AppendLine("1. Identify all dialogue text, speech bubbles, thought clouds, and captions in this comic page.");
+                sbManga.AppendLine("2. Read panels in traditional manga order: Top-to-Bottom, Right-to-Left (tategaki vertical text).");
+                sbManga.AppendLine($"3. Translate each text region into {targetLang}. Preserve emotional tone, character personality, and comic voice.");
+                if (!string.IsNullOrWhiteSpace(customRules))
+                {
+                    sbManga.AppendLine();
+                    sbManga.AppendLine("[CUSTOM TRANSLATION INSTRUCTIONS & STYLE GUIDELINES]");
+                    sbManga.AppendLine(customRules);
+                    sbManga.AppendLine("[END CUSTOM INSTRUCTIONS]");
+                    sbManga.AppendLine();
+                }
+                if (!string.IsNullOrEmpty(glossarySection))
+                {
+                    sbManga.AppendLine(glossarySection);
+                    sbManga.AppendLine();
+                }
+                sbManga.AppendLine("4. In \"original\", transcribe the exact original text.");
+                sbManga.AppendLine("5. In \"translated\", format line breaks with \\n so the dialogue fits naturally in the exact same text region.");
+                sbManga.AppendLine("6. Set \"type\" to: \"speech\" (dialogue), \"narration\" (square caption boxes), \"thought\" (cloud bubbles), or \"sfx\" (sound effects).");
+                sbManga.AppendLine("7. \"box\": [ymin, xmin, ymax, xmax] MUST PRECISELY ENCLOSE THE ORIGINAL TEXT LINES (from the top of the first word to the bottom of the last word, from the leftmost character to the rightmost character) so the original text can be painted over with the background color and replaced with the translation on the exact coordinates.");
+                sbManga.AppendLine("8. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences, notes, or explanations:");
+                sbManga.AppendLine("[");
+                sbManga.AppendLine("  {");
+                sbManga.AppendLine("    \"original\": \"raw text\",");
+                sbManga.AppendLine("    \"translated\": \"line1\\nline2\",");
+                sbManga.AppendLine("    \"box\": [ymin, xmin, ymax, xmax],");
+                sbManga.AppendLine("    \"type\": \"speech\"");
+                sbManga.AppendLine("  }");
+                sbManga.AppendLine("]");
+                sbManga.AppendLine("Note: [ymin, xmin, ymax, xmax] are normalized coordinates from 0.0 to 1.0 bounding the text.");
+                promptText = sbManga.ToString();
             }
             else
             {
-                promptText =
-                    $"You are an advanced visual text translator (similar to Google Lens).\n" +
-                    $"1. Locate all text regions, signs, labels, captions, and dialogue in this image.\n" +
-                    $"2. Translate each region accurately into {targetLang}.\n" +
-                    $"3. In \"original\", preserve original line breaks with \\n exactly as the text is printed on the page so typography and font sizing can be accurately aligned.\n" +
-                    $"4. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences or conversational text:\n" +
-                    $"[\n" +
-                    $"  {{\n" +
-                    $"    \"original\": \"raw text\",\n" +
-                    $"    \"translated\": \"translated text\",\n" +
-                    $"    \"box\": [ymin, xmin, ymax, xmax],\n" +
-                    $"    \"type\": \"text\"\n" +
-                    $"  }}\n" +
-                    $"]\n" +
-                    $"Note: [ymin, xmin, ymax, xmax] are normalized coordinates from 0.0 to 1.0.";
+                var sbLens = new StringBuilder();
+                sbLens.AppendLine("You are an advanced visual text translator (similar to Google Lens).");
+                sbLens.AppendLine("1. Locate all text regions, signs, labels, captions, and dialogue in this image.");
+                sbLens.AppendLine($"2. Translate each region accurately into {targetLang}.");
+                if (!string.IsNullOrWhiteSpace(customRules))
+                {
+                    sbLens.AppendLine();
+                    sbLens.AppendLine("[CUSTOM TRANSLATION INSTRUCTIONS & STYLE GUIDELINES]");
+                    sbLens.AppendLine(customRules);
+                    sbLens.AppendLine("[END CUSTOM INSTRUCTIONS]");
+                    sbLens.AppendLine();
+                }
+                if (!string.IsNullOrEmpty(glossarySection))
+                {
+                    sbLens.AppendLine(glossarySection);
+                    sbLens.AppendLine();
+                }
+                sbLens.AppendLine("3. In \"original\", preserve original line breaks with \\n exactly as the text is printed on the page so typography and font sizing can be accurately aligned.");
+                sbLens.AppendLine("4. Return ONLY a valid JSON array of objects. Do NOT include markdown code fences or conversational text:");
+                sbLens.AppendLine("[");
+                sbLens.AppendLine("  {");
+                sbLens.AppendLine("    \"original\": \"raw text\",");
+                sbLens.AppendLine("    \"translated\": \"translated text\",");
+                sbLens.AppendLine("    \"box\": [ymin, xmin, ymax, xmax],");
+                sbLens.AppendLine("    \"type\": \"text\"");
+                sbLens.AppendLine("  }");
+                sbLens.AppendLine("]");
+                sbLens.AppendLine("Note: [ymin, xmin, ymax, xmax] are normalized coordinates from 0.0 to 1.0.");
+                promptText = sbLens.ToString();
             }
 
             string rawResponse = "";
@@ -136,6 +178,13 @@ namespace TheOneTranslator.Services
             }
 
             var bubbles = ParseLensJsonResponse(rawResponse, image.Width, image.Height);
+            foreach (var bubble in bubbles)
+            {
+                if (!string.IsNullOrWhiteSpace(bubble.TranslatedText))
+                {
+                    bubble.TranslatedText = _aiService.ApplyGlossaryPostCorrection(bubble.TranslatedText, targetLang);
+                }
+            }
 
             // Fallback: If AI model returned text without bounding boxes or empty, use local Windows OCR for exact boxes!
             if (bubbles.Count == 0)
@@ -149,6 +198,7 @@ namespace TheOneTranslator.Services
                         providerName,
                         model,
                         apiKey,
+                        promptName: promptName,
                         cancellationToken: ct);
 
                     double imgW = image.Width;
