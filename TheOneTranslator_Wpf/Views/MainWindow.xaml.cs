@@ -43,6 +43,9 @@ namespace TheOneTranslator.Views
             InitializeComponent();
 
             _configService = new ConfigService();
+            _ = new LocalizationService(_configService);
+            LocalizationService.Instance.LanguageChanged += ApplyLocalization;
+
             _contextManager = new ContextManager(_configService);
             _aiService = new AiService(_configService, _contextManager);
             _ocrService = new OcrService();
@@ -70,10 +73,19 @@ namespace TheOneTranslator.Views
         {
             ApplyTheme();
             LoadUiFromConfig();
+            ApplyLocalization();
             ApplyMode(_currentMode);
 
-            LogSystem("The One Translator v.5 (.NET 10 WPF Edition) Ready.");
-            LogSystem($"Press [{_configService.Config.TranslateHotkey.ToUpperInvariant()}] to snip and translate anywhere on screen.");
+            if (LocalizationService.Instance.IsThai)
+            {
+                LogSystem("The One Translator v.5 (.NET 10 WPF Edition) พร้อมใช้งาน");
+                LogSystem($"กดปุ่ม [{_configService.Config.TranslateHotkey.ToUpperInvariant()}] เพื่อครอบภาพและแปลส่วนใดก็ได้บนหน้าจอ");
+            }
+            else
+            {
+                LogSystem("The One Translator v.5 (.NET 10 WPF Edition) Ready.");
+                LogSystem($"Press [{_configService.Config.TranslateHotkey.ToUpperInvariant()}] to snip and translate anywhere on screen.");
+            }
 
 
             if (App.InitialImageFiles.Count > 0)
@@ -465,20 +477,21 @@ namespace TheOneTranslator.Views
         private void UpdateSimpleProModeUi(bool simpleMode)
         {
             if (ModeBadgeText == null || ToggleSimpleProBtn == null) return;
+            bool isTh = LocalizationService.Instance.IsThai;
 
             if (simpleMode)
             {
-                ModeBadgeText.Text = "🟢 SIMPLE MODE";
+                ModeBadgeText.Text = isTh ? "🟢 โหมดง่าย (SIMPLE)" : "🟢 SIMPLE MODE";
                 ModeBadgeText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4ECCA3"));
-                ToggleSimpleProBtn.Content = "⚙ Switch to Pro";
+                ToggleSimpleProBtn.Content = isTh ? "⚙ สลับเป็นโหมดโปร" : "⚙ Switch to Pro";
                 if (ProProviderSettingsPanel != null) ProProviderSettingsPanel.Visibility = Visibility.Collapsed;
                 if (SimpleEngineCard != null) SimpleEngineCard.Visibility = Visibility.Visible;
             }
             else
             {
-                ModeBadgeText.Text = "⚡ PRO MODE";
+                ModeBadgeText.Text = isTh ? "⚡ โหมดโปร (PRO)" : "⚡ PRO MODE";
                 ModeBadgeText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
-                ToggleSimpleProBtn.Content = "✨ Switch to Simple";
+                ToggleSimpleProBtn.Content = isTh ? "✨ สลับเป็นโหมดง่าย" : "✨ Switch to Simple";
                 if (ProProviderSettingsPanel != null) ProProviderSettingsPanel.Visibility = Visibility.Visible;
                 if (SimpleEngineCard != null) SimpleEngineCard.Visibility = Visibility.Collapsed;
             }
@@ -487,6 +500,7 @@ namespace TheOneTranslator.Views
         private void UpdateSimpleEngineStatusText()
         {
             if (SimpleEngineStatusText == null) return;
+            bool isTh = LocalizationService.Instance.IsThai;
 
             string pname = ProviderComboBox?.SelectedItem as string ?? _configService.Config.SelectedProvider;
             string model = ModelComboBox?.SelectedItem as string ?? "";
@@ -494,7 +508,7 @@ namespace TheOneTranslator.Views
 
             if (pname == "Free (No API Key)")
             {
-                SimpleEngineStatusText.Text = "⚡ Instant Free Web (No Key Required)";
+                SimpleEngineStatusText.Text = isTh ? "⚡ เว็บแปลฟรีทันที (ไม่ต้องมีคีย์)" : "⚡ Instant Free Web (No Key Required)";
                 SimpleEngineStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4ECCA3"));
             }
             else if (!string.IsNullOrWhiteSpace(key) || pname.Contains("Ollama") || pname.Contains("Local"))
@@ -504,7 +518,7 @@ namespace TheOneTranslator.Views
             }
             else
             {
-                SimpleEngineStatusText.Text = $"⚠️ {pname} (No Key - Fallback to Free)";
+                SimpleEngineStatusText.Text = isTh ? $"⚠️ {pname} (ไม่มีคีย์ - ใช้ระบบฟรีแทน)" : $"⚠️ {pname} (No Key - Fallback to Free)";
                 SimpleEngineStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFD166"));
             }
         }
@@ -750,21 +764,22 @@ namespace TheOneTranslator.Views
         private void UpdateAiVisionButtonUi(bool isEnabled)
         {
             if (AiVisionToggleBtn == null || AiVisionDescText == null) return;
+            bool isTh = LocalizationService.Instance.IsThai;
 
             if (isEnabled)
             {
-                AiVisionToggleBtn.Content = "ON";
+                AiVisionToggleBtn.Content = isTh ? "เปิด" : "ON";
                 AiVisionToggleBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
                 AiVisionToggleBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0A0A14"));
-                AiVisionDescText.Text = "ON • AI Vision (reads Thai & all fonts)";
+                AiVisionDescText.Text = isTh ? "เปิด • AI วิชั่น (อ่านภาษาไทย & ทุกฟอนต์)" : "ON • AI Vision (reads Thai & all fonts)";
                 AiVisionDescText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00F0FF"));
             }
             else
             {
-                AiVisionToggleBtn.Content = "OFF";
+                AiVisionToggleBtn.Content = isTh ? "ปิด" : "OFF";
                 AiVisionToggleBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252540"));
                 AiVisionToggleBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
-                AiVisionDescText.Text = "OFF • Using Regular Local OCR";
+                AiVisionDescText.Text = isTh ? "ปิด • ใช้ Windows OCR ท้องถิ่น" : "OFF • Using Regular Local OCR";
                 AiVisionDescText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
             }
         }
@@ -778,11 +793,15 @@ namespace TheOneTranslator.Views
 
             if (newState)
             {
-                LogSuccess("👁️ AI Vision OCR turned ON: Will transcribe Thai, Japanese, handwriting, and stylized fonts.");
+                LogSuccess(LocalizationService.Instance.IsThai
+                    ? "👁️ เปิดใช้งาน AI วิชั่น: ถอดรหัสภาษาไทย ภาษาญี่ปุ่น ลายมือ และฟอนต์เกมแฟนตาซีได้แม่นยำ"
+                    : "👁️ AI Vision OCR turned ON: Will transcribe Thai, Japanese, handwriting, and stylized fonts.");
             }
             else
             {
-                LogSystem("🔤 Regular OCR turned ON: Strictly using fast local Windows OCR (AI Vision is off).");
+                LogSystem(LocalizationService.Instance.IsThai
+                    ? "🔤 ปิด AI วิชั่น: สลับไปใช้ Windows OCR ความเร็วสูงแบบออฟไลน์ในเครื่อง"
+                    : "🔤 Regular OCR turned ON: Strictly using fast local Windows OCR (AI Vision is off).");
             }
         }
 
@@ -935,32 +954,36 @@ namespace TheOneTranslator.Views
         private void UpdateAutoTranslateUi(bool isRunning, System.Drawing.Rectangle? rect)
         {
             if (AutoTranslateToggleBtn == null || AutoTranslateStatusBadge == null) return;
+            bool isTh = LocalizationService.Instance.IsThai;
 
             if (AutoTranslateManualCheckBtn != null)
             {
                 AutoTranslateManualCheckBtn.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
+                AutoTranslateManualCheckBtn.Content = isTh ? "⚡ ตรวจสอบ" : "⚡ Check";
             }
 
             if (isRunning)
             {
-                AutoTranslateToggleBtn.Content = "⏹ Stop Auto-Translate";
+                AutoTranslateToggleBtn.Content = isTh ? "⏹ หยุดแปลอัตโนมัติ" : "⏹ Stop Auto-Translate";
                 AutoTranslateToggleBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF5F6D"));
                 AutoTranslateToggleBtn.Foreground = Brushes.White;
-                AutoTranslateStatusBadge.Text = "● ACTIVE";
+                AutoTranslateStatusBadge.Text = isTh ? "● กำลังทำงาน" : "● ACTIVE";
                 AutoTranslateStatusBadge.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0"));
                 if (rect.HasValue)
                 {
-                    AutoTranslateRegionHint.Text = $"Monitoring: {rect.Value.Width}×{rect.Value.Height} px @ ({rect.Value.X}, {rect.Value.Y})";
+                    AutoTranslateRegionHint.Text = isTh
+                        ? $"กำลังเฝ้าดู: {rect.Value.Width}×{rect.Value.Height} px @ ({rect.Value.X}, {rect.Value.Y})"
+                        : $"Monitoring: {rect.Value.Width}×{rect.Value.Height} px @ ({rect.Value.X}, {rect.Value.Y})";
                 }
             }
             else
             {
-                AutoTranslateToggleBtn.Content = "🎯 Select Area & Start";
+                AutoTranslateToggleBtn.Content = isTh ? "🎯 เลือกพื้นที่ & เริ่มทำงาน" : "🎯 Select Area & Start";
                 AutoTranslateToggleBtn.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0D7377"));
                 AutoTranslateToggleBtn.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0"));
-                AutoTranslateStatusBadge.Text = "OFF";
+                AutoTranslateStatusBadge.Text = isTh ? "ปิด" : "OFF";
                 AutoTranslateStatusBadge.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8888AA"));
-                AutoTranslateRegionHint.Text = "Monitors screen region & overlays translated text automatically.";
+                AutoTranslateRegionHint.Text = isTh ? "เฝ้าดูพื้นที่หน้าจอและแสดงคำแปลทับให้อัตโนมัติ" : "Monitors screen region & overlays translated text automatically.";
             }
         }
 
@@ -2152,10 +2175,151 @@ namespace TheOneTranslator.Views
 
         private void SetStatus(string text, string hexColor)
         {
+            if (LocalizationService.Instance.IsThai)
+            {
+                text = text switch
+                {
+                    "READY" => "พร้อมใช้งาน",
+                    "CANCELLING..." => "กำลังยกเลิก...",
+                    "CANCELLED" => "ยกเลิกแล้ว",
+                    "SNIPPING..." => "กำลังจับภาพ...",
+                    "AI VISION TRANSLATING..." => "กำลังแปลด้วย AI วิชั่น...",
+                    "READING OCR..." => "กำลังอ่าน OCR...",
+                    "TRANSLATING..." => "กำลังแปลภาษา...",
+                    "TIMED OUT" => "หมดเวลาเชื่อมต่อ",
+                    "AI VISION OCR..." => "AI กำลังอ่านตัวอักษร...",
+                    "AI IS THINKING..." => "AI กำลังคิด...",
+                    "TESTING LATENCY..." => "กำลังทดสอบปิง...",
+                    "OFFLINE" => "ออฟไลน์",
+                    _ => text.StartsWith("ONLINE") ? text.Replace("ONLINE", "ออนไลน์") : text
+                };
+            }
             StatusLabel.Text = text;
             var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hexColor));
             StatusLabel.Foreground = brush;
             StatusDot.Foreground = brush;
+        }
+
+        private void OnLanguageToggleClicked(object sender, RoutedEventArgs e)
+        {
+            LocalizationService.Instance.ToggleLanguage();
+            LogSystem(LocalizationService.Instance.IsThai
+                ? "🌐 สลับภาษาเมนูเป็น: ภาษาไทย (Thai)"
+                : "🌐 Switched UI language to: English");
+        }
+
+        public void ApplyLocalization()
+        {
+            var loc = LocalizationService.Instance;
+            bool isTh = loc.IsThai;
+
+            // 1. Title bar quick toggle
+            if (LanguageToggleBtn != null)
+            {
+                LanguageToggleBtn.Content = isTh ? "🌐 EN" : "🌐 ไทย";
+                LanguageToggleBtn.ToolTip = isTh ? "Click to switch to English" : "คลิกเพื่อสลับเป็นภาษาไทย (Switch to Thai)";
+            }
+            if (MangaStudioNavBtn != null)
+            {
+                MangaStudioNavBtn.Content = loc.T("Manga_Studio", "📖 Manga Studio");
+                MangaStudioNavBtn.ToolTip = loc.T("Manga_Studio_Tooltip", "Open Manga & Image Lens Studio (Google Lens overlays, speech bubble inpainting, batch pages)");
+            }
+
+            // 2. Mode controls
+            if (ModeTranslateBtn != null) ModeTranslateBtn.Content = loc.T("Mode_Translate", "🔤 Translate");
+            if (ModeChatBtn != null) ModeChatBtn.Content = loc.T("Mode_Chat", "💬 Chat");
+
+            // 3. Quick AI Setup Card
+            if (QuickSetupTitleText != null) QuickSetupTitleText.Text = loc.T("Quick_Setup_Title", "✨ 100% Free AI Setup");
+            if (QuickSetupDescText != null) QuickSetupDescText.Text = loc.T("Quick_Setup_Desc", "Get Google Gemini's free API key in 30 seconds for smart game dialogue & lore translation (No credit card required).");
+            if (QuickSetupGetKeyBtn != null) QuickSetupGetKeyBtn.Content = loc.T("Quick_Setup_Get_Key", "1. Get Free Key from Google ↗");
+            if (QuickKeyInputBox != null && (QuickKeyInputBox.Text == "Paste AI Studio Key..." || QuickKeyInputBox.Text == "วางคีย์ AI Studio ที่นี่..."))
+            {
+                QuickKeyInputBox.Text = loc.T("Quick_Setup_Placeholder", "Paste AI Studio Key...");
+            }
+            if (ActivateQuickKeyBtn != null) ActivateQuickKeyBtn.Content = loc.T("Quick_Setup_Activate", "⚡ Activate");
+            if (QuickKeySuccessLabel != null) QuickKeySuccessLabel.Text = loc.T("Quick_Setup_Success", "✅ Gemini AI Active!");
+
+            // 4. Simple Engine Card
+            if (EngineHeaderLabel != null) EngineHeaderLabel.Text = loc.T("Engine_Header", "TRANSLATION ENGINE");
+            if (SimpleChangeEngineBtn != null) SimpleChangeEngineBtn.Content = loc.T("Engine_Change", "Change");
+
+            // 5. Pro Provider Settings
+            if (ProProviderLabel != null) ProProviderLabel.Text = loc.T("Pro_Provider_Header", "AI PROVIDER");
+            if (ProModelLabel != null) ProModelLabel.Text = loc.T("Pro_Model_Header", "MODEL");
+            if (ProKeyLabel != null) ProKeyLabel.Text = loc.T("Pro_Key_Header", "API KEY");
+            if (SaveKeyBtn != null) SaveKeyBtn.Content = loc.T("Pro_Save_Key", "💾 Save Key");
+            if (PingBtn != null) PingBtn.Content = loc.T("Pro_Ping", "⚡ Ping");
+            if (ProvidersBtn != null) ProvidersBtn.Content = loc.T("Pro_Providers_Btn", "⚙ Providers");
+
+            // 6. Translate settings
+            if (AiVisionHeaderLabel != null) AiVisionHeaderLabel.Text = loc.T("Vision_Header", "AI VISION OCR");
+            if (TargetLangLabel != null) TargetLangLabel.Text = loc.T("Target_Lang_Header", "TARGET LANGUAGE");
+            if (AddLanguageBtn != null) AddLanguageBtn.Content = loc.T("Btn_Add_Lang", "+ Add");
+            if (GlobalHotkeyLabel != null) GlobalHotkeyLabel.Text = loc.T("Hotkey_Header", "GLOBAL HOTKEY");
+            if (ChangeHotkeyBtn != null) ChangeHotkeyBtn.Content = loc.T("Btn_Change_Hotkey", "⌨ Change");
+            if (HotkeyDisplayBtn != null) HotkeyDisplayBtn.Content = loc.T("Btn_Snip_Now", "🎯 Trigger Snip Now");
+            if (LoreGlossaryLabel != null) LoreGlossaryLabel.Text = loc.T("Glossary_Header", "📖 LORE GLOSSARY");
+            if (EnableGlossaryCheckBox != null) EnableGlossaryCheckBox.Content = loc.T("Glossary_Active", "Active");
+            if (ManageGlossaryBtn != null) ManageGlossaryBtn.Content = loc.T("Glossary_Manage", "📖 Manage Glossary Terms");
+            if (PromptStyleLabel != null) PromptStyleLabel.Text = loc.T("Prompt_Style_Header", "PROMPT STYLE");
+            if (EditPromptsBtn != null) EditPromptsBtn.Content = loc.T("Btn_Edit_Prompts", "✏ Edit Prompts");
+            if (TimeoutLabel != null) TimeoutLabel.Text = loc.T("Timeout_Header", "TIMEOUT");
+
+            // 7. Auto-translate settings
+            if (AutoTranslateHeaderLabel != null) AutoTranslateHeaderLabel.Text = loc.T("Auto_Translate_Header", "⚡ AUTO-TRANSLATE AREA");
+            if (CheckIntervalLabel != null) CheckIntervalLabel.Text = loc.T("Auto_Interval_Label", "CHECK INTERVAL");
+            if (OverlayButtonSizeTitleLabel != null) OverlayButtonSizeTitleLabel.Text = loc.T("Auto_Button_Size", "OVERLAY BUTTON SIZE");
+
+            // 8. Chat mode settings
+            if (ActiveSessionTitleLabel != null) ActiveSessionTitleLabel.Text = loc.T("Active_Session_Header", "ACTIVE SESSION");
+            if (ManageSessionsBtn != null) ManageSessionsBtn.Content = loc.T("Btn_Manage_Sessions", "🗂 Manage Sessions");
+            if (SessionMemoryTitleLabel != null) SessionMemoryTitleLabel.Text = loc.T("Session_Memory_Header", "SESSION MEMORY");
+            if (SaveMemoryBtn != null) SaveMemoryBtn.Content = loc.T("Btn_Save_Memory", "💾 Save Memory");
+
+            // 9. Bottom quick actions
+            if (VisualsBtn != null) VisualsBtn.Content = loc.T("Quick_Visuals", "🎨 Visuals");
+            if (GlossaryBtn != null) GlossaryBtn.Content = loc.T("Quick_Glossary", "📖 Glossary");
+            if (ContextBtn != null) ContextBtn.Content = loc.T("Quick_Context", "⚙ Context");
+            if (GuideBtn != null) GuideBtn.Content = loc.T("Quick_Guide", "📖 Guide");
+
+            // 10. Direct translate input
+            if (QuickTranslateTextBox != null)
+            {
+                QuickTranslateTextBox.ToolTip = isTh
+                    ? "พิมพ์หรือวางข้อความเพื่อแปลภาษาทันที (Enter แปล, Shift+Enter ขึ้นบรรทัดใหม่)..."
+                    : "Type or paste text to translate directly (Enter to translate, Shift+Enter for newline)...";
+            }
+            if (PasteAndTranslateBtn != null) PasteAndTranslateBtn.Content = isTh ? "📋 วาง" : "📋 Paste";
+            if (QuickTranslateBtn != null) QuickTranslateBtn.Content = isTh ? "แปลภาษา ▶" : "Translate ▶";
+
+            // 11. Chat input
+            if (ChatInputTextBox != null)
+            {
+                ChatInputTextBox.ToolTip = loc.T("Chat_Input_Placeholder", "Enter to send • Shift+Enter for newline");
+            }
+            if (SendChatBtn != null) SendChatBtn.Content = loc.T("Btn_Send", "Send ▶");
+
+            // 12. Bottom status strip
+            if (CancelTranslationBtn != null) CancelTranslationBtn.Content = loc.T("Btn_Cancel", "⏹ Cancel");
+            if (CopyLastBtn != null) CopyLastBtn.Content = loc.T("Log_Copy_Last", "Copy Last");
+            if (ClearLogBtn != null) ClearLogBtn.Content = loc.T("Log_Clear", "Clear");
+            if (StatusLabel != null && (StatusLabel.Text == "READY" || StatusLabel.Text == "พร้อมใช้งาน"))
+            {
+                StatusLabel.Text = loc.T("Status_Ready", "READY");
+            }
+
+            // 13. Dynamic card states & hints
+            UpdateSimpleProModeUi(_configService.Config.SimpleMode);
+            UpdateSimpleEngineStatusText();
+            UpdateAiVisionButtonUi(_configService.Config.EnableAiVision);
+            UpdateAutoTranslateUi(_autoTranslateService.IsRunning, _autoTranslateService.MonitoredRegion);
+
+            if (HotkeyHintText != null)
+            {
+                string hk = _configService.Config.TranslateHotkey.ToUpperInvariant();
+                HotkeyHintText.Text = isTh ? $"ปุ่มลัด: {hk} (เปิดใช้งาน)" : $"Shortcut: {hk} (Active)";
+            }
         }
 
         // ===================== ACTION BUTTONS =====================

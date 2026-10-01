@@ -116,9 +116,14 @@
                         <TextBlock Text="  v.5 by Solyer" FontSize="11" Foreground="#F0F0FF" VerticalAlignment="Center" Opacity="0.85"/>
                     </StackPanel>
 
-                    <!-- Quick Manga / Studio Shortcut -->
+                    <!-- Quick Manga / Studio Shortcut & Language Toggle -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <Button Content="📖 Manga Studio" Click="OnOpenImageLensStudioClicked"
+                        <Button x:Name="LanguageToggleBtn" Content="🌐 ไทย" Click="OnLanguageToggleClicked"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Style="{StaticResource ModernBtn}" Background="#1E1E38" BorderBrush="#FFD700" BorderThickness="1"
+                                Foreground="#FFD700" FontWeight="Bold" FontSize="11" Padding="10,5" Margin="0,0,10,0" Cursor="Hand"
+                                ToolTip="Switch UI Language (English / ภาษาไทย)"/>
+                        <Button x:Name="MangaStudioNavBtn" Content="📖 Manga Studio" Click="OnOpenImageLensStudioClicked"
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Style="{StaticResource ModernBtn}" Background="#0A0A20" BorderBrush="#00F0FF" BorderThickness="1"
                                 Foreground="#00F0FF" FontWeight="Bold" FontSize="11" Padding="12,5" Cursor="Hand"
@@ -198,11 +203,11 @@
                                 <Border x:Name="QuickAiSetupCard" Background="#161B2E" BorderBrush="#00F0FF" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
                                     <StackPanel>
                                         <DockPanel LastChildFill="False">
-                                            <TextBlock Text="✨ 100% Free AI Setup" FontWeight="Bold" Foreground="#00F0FF" FontSize="12"/>
+                                            <TextBlock x:Name="QuickSetupTitleText" Text="✨ 100% Free AI Setup" FontWeight="Bold" Foreground="#00F0FF" FontSize="12"/>
                                             <Button DockPanel.Dock="Right" Content="✕" Click="OnDismissQuickSetupClicked" Background="Transparent" Foreground="#8888AA" BorderThickness="0" Cursor="Hand" ToolTip="Dismiss card"/>
                                         </DockPanel>
-                                        <TextBlock Text="Get Google Gemini's free API key in 30 seconds for smart game dialogue &amp; lore translation (No credit card required)." TextWrapping="Wrap" Foreground="#A0A0C0" FontSize="10" Margin="0,4,0,8"/>
-                                        <Button Content="1. Get Free Key from Google ↗" Click="OnGetFreeGoogleKeyClicked" Style="{StaticResource ModernBtn}" Background="#00F0FF" Foreground="#0A0E1A" FontWeight="Bold" Margin="0,0,0,6" ToolTip="Opens Google AI Studio key page in your browser"/>
+                                        <TextBlock x:Name="QuickSetupDescText" Text="Get Google Gemini's free API key in 30 seconds for smart game dialogue &amp; lore translation (No credit card required)." TextWrapping="Wrap" Foreground="#A0A0C0" FontSize="10" Margin="0,4,0,8"/>
+                                        <Button x:Name="QuickSetupGetKeyBtn" Content="1. Get Free Key from Google ↗" Click="OnGetFreeGoogleKeyClicked" Style="{StaticResource ModernBtn}" Background="#00F0FF" Foreground="#0A0E1A" FontWeight="Bold" Margin="0,0,0,6" ToolTip="Opens Google AI Studio key page in your browser"/>
                                         <Grid Margin="0,2,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -223,22 +228,22 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="TRANSLATION ENGINE" FontWeight="Bold" FontSize="11" Foreground="#8888AA"/>
+                                            <TextBlock x:Name="EngineHeaderLabel" Text="TRANSLATION ENGINE" FontWeight="Bold" FontSize="11" Foreground="#8888AA"/>
                                             <TextBlock x:Name="SimpleEngineStatusText" Text="⚡ Instant Free (No Key Required)" FontWeight="SemiBold" FontSize="11" Foreground="#4ECCA3" Margin="0,2,0,0"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="Change" Click="OnSimpleChangeEngineClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,3" FontSize="10" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" x:Name="SimpleChangeEngineBtn" Content="Change" Click="OnSimpleChangeEngineClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,3" FontSize="10" VerticalAlignment="Center"/>
                                     </Grid>
                                 </Border>
 
                                 <!-- Pro Provider Settings (Collapsible in Simple Mode) -->
                                 <StackPanel x:Name="ProProviderSettingsPanel" Visibility="Collapsed">
-                                    <TextBlock Text="AI PROVIDER" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,6"/>
+                                    <TextBlock x:Name="ProProviderLabel" Text="AI PROVIDER" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,6"/>
                                     <ComboBox x:Name="ProviderComboBox" SelectionChanged="OnProviderChanged" Margin="0,0,0,8"/>
 
-                                    <TextBlock Text="MODEL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="ProModelLabel" Text="MODEL" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="ModelComboBox" SelectionChanged="OnModelSelectionChanged" Margin="0,0,0,8"/>
 
-                                    <TextBlock Text="API KEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="ProKeyLabel" Text="API KEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -250,9 +255,9 @@
                                                 Background="#252540" Foreground="#E8E8F0" BorderThickness="0" Padding="8,0" Margin="4,0,0,0" Cursor="Hand"/>
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                                        <Button Content="💾 Save Key" Click="OnSaveKeyClicked" Style="{StaticResource ModernBtn}" Background="#0D7377" Margin="0,0,4,0" Padding="8,4"/>
-                                        <Button Content="⚡ Ping" Click="OnQuickPingClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,4,0" Padding="8,4" ToolTip="Test connection &amp; latency for this provider"/>
-                                        <Button Content="⚙ Providers" Click="OnOpenProvidersClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4"/>
+                                        <Button x:Name="SaveKeyBtn" Content="💾 Save Key" Click="OnSaveKeyClicked" Style="{StaticResource ModernBtn}" Background="#0D7377" Margin="0,0,4,0" Padding="8,4"/>
+                                        <Button x:Name="PingBtn" Content="⚡ Ping" Click="OnQuickPingClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,4,0" Padding="8,4" ToolTip="Test connection &amp; latency for this provider"/>
+                                        <Button x:Name="ProvidersBtn" Content="⚙ Providers" Click="OnOpenProvidersClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4"/>
                                     </StackPanel>
                                 </StackPanel>
 
@@ -268,7 +273,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                <TextBlock Text="AI VISION OCR" FontWeight="Bold" FontSize="11" Foreground="#E8E8F0"/>
+                                                <TextBlock x:Name="AiVisionHeaderLabel" Text="AI VISION OCR" FontWeight="Bold" FontSize="11" Foreground="#E8E8F0"/>
                                                 <TextBlock x:Name="AiVisionDescText" Text="OFF • Using Regular Local OCR" FontSize="10" Foreground="#8888AA" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                             <Button Grid.Column="1" x:Name="AiVisionToggleBtn" Content="OFF" Click="OnAiVisionToggleClicked"
@@ -279,14 +284,14 @@
                                     </Border>
 
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="TARGET LANGUAGE" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
-                                        <Button Content="+ Add" Click="OnAddLanguageClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="6,2" FontSize="10" HorizontalAlignment="Right" ToolTip="Add a custom language"/>
+                                        <TextBlock x:Name="TargetLangLabel" Text="TARGET LANGUAGE" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
+                                        <Button x:Name="AddLanguageBtn" Content="+ Add" Click="OnAddLanguageClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="6,2" FontSize="10" HorizontalAlignment="Right" ToolTip="Add a custom language"/>
                                     </Grid>
                                     <ComboBox x:Name="LanguageComboBox" SelectionChanged="OnLanguageChanged" Margin="0,0,0,10"/>
 
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="GLOBAL HOTKEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
-                                        <Button Content="⌨ Change" Click="OnChangeHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="6,2" FontSize="10" HorizontalAlignment="Right" ToolTip="Record a new snip shortcut"/>
+                                        <TextBlock x:Name="GlobalHotkeyLabel" Text="GLOBAL HOTKEY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
+                                        <Button x:Name="ChangeHotkeyBtn" Content="⌨ Change" Click="OnChangeHotkeyClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="6,2" FontSize="10" HorizontalAlignment="Right" ToolTip="Record a new snip shortcut"/>
                                     </Grid>
                                     <Button x:Name="HotkeyDisplayBtn" Content="🎯 Trigger Snip Now" Click="OnManualSnipClicked"
                                             Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="0,0,0,6"/>
@@ -294,18 +299,18 @@
 
                                     <!-- Lore Glossary Section -->
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="📖 LORE GLOSSARY" FontWeight="Bold" FontSize="11" Foreground="#00F0FF" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="LoreGlossaryLabel" Text="📖 LORE GLOSSARY" FontWeight="Bold" FontSize="11" Foreground="#00F0FF" VerticalAlignment="Center"/>
                                         <CheckBox x:Name="EnableGlossaryCheckBox" Content="Active" IsChecked="True" Foreground="#A0A0C0" FontSize="10" HorizontalAlignment="Right" Click="OnEnableGlossaryToggled"/>
                                     </Grid>
                                     <ComboBox x:Name="GlossaryComboBox" SelectionChanged="OnGlossarySelectionChanged" Margin="0,0,0,6"/>
-                                    <Button Content="📖 Manage Glossary Terms" Click="OnOpenGlossaryClicked" Style="{StaticResource ModernBtn}" Background="#1E2A4A" Foreground="#00F0FF" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <Button x:Name="ManageGlossaryBtn" Content="📖 Manage Glossary Terms" Click="OnOpenGlossaryClicked" Style="{StaticResource ModernBtn}" Background="#1E2A4A" Foreground="#00F0FF" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
 
-                                    <TextBlock Text="PROMPT STYLE" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="PromptStyleLabel" Text="PROMPT STYLE" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="PromptComboBox" SelectionChanged="OnPromptChanged" Margin="0,0,0,6"/>
-                                    <Button Content="✏ Edit Prompts" Click="OnOpenPromptsClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                                    <Button x:Name="EditPromptsBtn" Content="✏ Edit Prompts" Click="OnOpenPromptsClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,10"/>
 
                                     <Grid Margin="0,0,0,4">
-                                        <TextBlock Text="TIMEOUT" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="TimeoutLabel" Text="TIMEOUT" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="TimeoutValueLabel" Text="15s" FontSize="11" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Right"/>
                                     </Grid>
                                     <Slider x:Name="TimeoutSlider" Minimum="3" Maximum="60" Value="15" TickFrequency="1" IsSnapToTickEnabled="True" 
@@ -318,7 +323,7 @@
                                         <StackPanel>
                                             <Grid Margin="0,0,0,6">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="⚡ AUTO-TRANSLATE AREA" FontWeight="Bold" FontSize="11" Foreground="#E8E8F0"/>
+                                                    <TextBlock x:Name="AutoTranslateHeaderLabel" Text="⚡ AUTO-TRANSLATE AREA" FontWeight="Bold" FontSize="11" Foreground="#E8E8F0"/>
                                                 </StackPanel>
                                                 <TextBlock x:Name="AutoTranslateStatusBadge" Text="OFF" FontSize="10" FontWeight="Bold" Foreground="#8888AA" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                             </Grid>
@@ -338,14 +343,14 @@
                                             </Grid>
 
                                             <Grid Margin="0,0,0,2">
-                                                <TextBlock Text="CHECK INTERVAL" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="CheckIntervalLabel" Text="CHECK INTERVAL" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="AutoTranslateIntervalLabel" Text="2.0s" FontSize="10" Foreground="#00F0FF" FontWeight="Bold" HorizontalAlignment="Right"/>
                                             </Grid>
                                             <Slider x:Name="AutoTranslateIntervalSlider" Minimum="0.5" Maximum="5.0" Value="2.0" TickFrequency="0.5" IsSnapToTickEnabled="True"
                                                     ValueChanged="OnAutoTranslateIntervalSliderChanged" Margin="0,0,0,6" ToolTip="How often to check for new text (0.5s - 5.0s)"/>
 
                                             <Grid Margin="0,2,0,2">
-                                                <TextBlock Text="OVERLAY BUTTON SIZE" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="OverlayButtonSizeTitleLabel" Text="OVERLAY BUTTON SIZE" FontWeight="Bold" FontSize="10" Foreground="#8888AA" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="OverlayButtonSizeLabel" Text="Normal" FontSize="10" Foreground="#00F0FF" FontWeight="Bold" HorizontalAlignment="Right"/>
                                             </Grid>
                                             <ComboBox x:Name="OverlayButtonSizeComboBox" SelectionChanged="OnOverlayButtonSizeChanged" Margin="0,0,0,4"
@@ -360,13 +365,13 @@
 
                                 <!-- Mode-Specific Section: Chat Mode -->
                                 <StackPanel x:Name="ChatSettingsPanel" Visibility="Collapsed">
-                                    <TextBlock Text="ACTIVE SESSION" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="ActiveSessionTitleLabel" Text="ACTIVE SESSION" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                     <TextBlock x:Name="ActiveSessionLabel" Text="Default" FontWeight="Bold" Foreground="#00E5A0" Margin="0,0,0,6"/>
-                                    <Button Content="🗂 Manage Sessions" Click="OnOpenSessionsClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" Margin="0,0,0,10" Padding="10,5"/>
+                                    <Button x:Name="ManageSessionsBtn" Content="🗂 Manage Sessions" Click="OnOpenSessionsClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" Margin="0,0,0,10" Padding="10,5"/>
 
-                                    <TextBlock Text="SESSION MEMORY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="SessionMemoryTitleLabel" Text="SESSION MEMORY" FontWeight="Bold" FontSize="11" Foreground="#8888AA" Margin="0,0,0,4"/>
                                     <TextBox x:Name="SessionMemoryBox" ToolTip="Context summary injected into AI prompt..." Margin="0,0,0,6"/>
-                                    <Button Content="💾 Save Memory" Click="OnSaveMemoryClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                                    <Button x:Name="SaveMemoryBtn" Content="💾 Save Memory" Click="OnSaveMemoryClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,12"/>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -379,16 +384,16 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Content="🎨 Visuals" Click="OnOpenAppearanceClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0"/>
-                                <Button Grid.Column="1" Content="📖 Glossary" Click="OnOpenGlossaryClicked" Style="{StaticResource ModernBtn}" Background="#1E2A4A" Foreground="#00F0FF" FontWeight="Bold" Margin="2,0,0,0"/>
+                                <Button Grid.Column="0" x:Name="VisualsBtn" Content="🎨 Visuals" Click="OnOpenAppearanceClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0"/>
+                                <Button Grid.Column="1" x:Name="GlossaryBtn" Content="📖 Glossary" Click="OnOpenGlossaryClicked" Style="{StaticResource ModernBtn}" Background="#1E2A4A" Foreground="#00F0FF" FontWeight="Bold" Margin="2,0,0,0"/>
                             </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Content="⚙ Context" Click="OnOpenContextSettingsClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0"/>
-                                <Button Grid.Column="1" Content="📖 Guide" Click="OnOpenGuideClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="2,0,0,0"/>
+                                <Button Grid.Column="0" x:Name="ContextBtn" Content="⚙ Context" Click="OnOpenContextSettingsClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,2,0"/>
+                                <Button Grid.Column="1" x:Name="GuideBtn" Content="📖 Guide" Click="OnOpenGuideClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Margin="2,0,0,0"/>
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -426,8 +431,8 @@
                                          PreviewKeyDown="OnQuickTranslatePreviewKeyDown"
                                          ToolTip="Type or paste text to translate directly (Enter to translate, Shift+Enter for newline)..."/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
-                                    <Button Content="📋 Paste" Click="OnPasteAndTranslateClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0" Padding="10,8" ToolTip="Paste clipboard &amp; translate"/>
-                                    <Button Content="Translate ▶" Click="OnQuickTranslateClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Padding="12,8"/>
+                                    <Button x:Name="PasteAndTranslateBtn" Content="📋 Paste" Click="OnPasteAndTranslateClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0" Padding="10,8" ToolTip="Paste clipboard &amp; translate"/>
+                                    <Button x:Name="QuickTranslateBtn" Content="Translate ▶" Click="OnQuickTranslateClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Padding="12,8"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -449,7 +454,7 @@
                                          MaxHeight="100"
                                          PreviewKeyDown="OnChatInputPreviewKeyDown"
                                          ToolTip="Enter to send • Shift+Enter for newline"/>
-                                <Button Grid.Column="1" Content="Send ▶" Click="OnSendChatClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" VerticalAlignment="Bottom" Padding="14,8"/>
+                                <Button Grid.Column="1" x:Name="SendChatBtn" Content="Send ▶" Click="OnSendChatClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" VerticalAlignment="Bottom" Padding="14,8"/>
                             </Grid>
                         </Border>
 
@@ -465,8 +470,8 @@
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Content="Copy Last" Click="OnCopyLastClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0" Padding="10,4"/>
-                                <Button Content="Clear" Click="OnClearLogClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="10,4"/>
+                                <Button x:Name="CopyLastBtn" Content="Copy Last" Click="OnCopyLastClicked" Style="{StaticResource ModernBtn}" Background="#252540" Margin="0,0,6,0" Padding="10,4"/>
+                                <Button x:Name="ClearLogBtn" Content="Clear" Click="OnClearLogClicked" Style="{StaticResource ModernBtn}" Background="#252540" Padding="10,4"/>
                             </StackPanel>
                         </Grid>
                     </Grid>

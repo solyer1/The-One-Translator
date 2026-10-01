@@ -1,10 +1,11 @@
 <Window x:Class="TheOneTranslator.Views.Dialogs.GuideDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="The One Translator User Guide"
-        Height="580" Width="720"
+        Title="The One Translator — Comprehensive User Guide / คู่มือการใช้งานฉบับสมบูรณ์"
+        Height="660" Width="920"
+        MinHeight="540" MinWidth="760"
         WindowStartupLocation="CenterOwner"
-        Background="#0F0F1A"
+        Background="#0D0D18"
         Foreground="#E8E8F0"
         FontFamily="Segoe UI">
     <Window.Resources>
@@ -12,7 +13,7 @@
             <Setter Property="Background" Value="#6C63FF"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="Padding" Value="14,6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -24,49 +25,100 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="CategoryBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#A0A0C0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#1E1E35"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="20">
+    <Grid Margin="18">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/> <!-- Header with Lang Toggle -->
+            <RowDefinition Height="*"/>    <!-- Category Sidebar + Detailed Content -->
+            <RowDefinition Height="Auto"/> <!-- Footer -->
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Text="📖 The One Translator Guide" FontSize="18" FontWeight="Bold" Foreground="#00E5A0"/>
-            <TextBlock Text="Quick reference and tips for maximum productivity." Foreground="#8888AA" FontSize="12" Margin="0,4,0,0"/>
-        </StackPanel>
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock x:Name="GuideTitleText" Text="📖 Complete Feature Guide • คู่มือการใช้งานอย่างละเอียด" FontSize="18" FontWeight="Bold" Foreground="#00E5A0"/>
+                <TextBlock x:Name="GuideSubtitleText" Text="Learn how to master every tool, AI setup, hotkey, and gaming optimization." Foreground="#8888AA" FontSize="11" Margin="0,3,0,0"/>
+            </StackPanel>
 
-        <!-- Scrollable Guide Content -->
-        <Border Grid.Row="1" Background="#151525" CornerRadius="10" Padding="18" BorderBrush="#252545" BorderThickness="1">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="1. Screen Snip &amp; Instant Translation" FontSize="15" FontWeight="Bold" Foreground="#6C63FF" Margin="0,0,0,6"/>
-                    <TextBlock Text="• Press your global hotkey (default: Ctrl+Shift+S) from anywhere in Windows." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• The screen will smoothly freeze. Click and drag a box around any text on any monitor." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• Release mouse to instantly run Windows Native OCR and AI translation." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• The translation popup will appear beside your selection. Press ESC anytime to cancel." TextWrapping="Wrap" Margin="0,0,0,16"/>
-
-                    <TextBlock Text="2. Zero-Dependency Native Windows OCR" FontSize="15" FontWeight="Bold" Foreground="#6C63FF" Margin="0,0,0,6"/>
-                    <TextBlock Text="• This version uses Windows.Media.Ocr built into Windows 10/11." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• No external Tesseract binaries, python scripts, or manual installs are required." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• To add more OCR languages (e.g. Japanese, Thai, Korean), simply install that language pack in Windows Settings -> Time &amp; Language." TextWrapping="Wrap" Margin="0,0,0,16"/>
-
-                    <TextBlock Text="3. Chat Mode &amp; Smart Context" FontSize="15" FontWeight="Bold" Foreground="#6C63FF" Margin="0,0,0,6"/>
-                    <TextBlock Text="• Toggle to 'Chat Mode' on the top-left to converse directly with your AI provider." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• Press Enter to send message, or Shift+Enter to create a new line." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• Smart context management automatically manages token budgets and preserves session memory." TextWrapping="Wrap" Margin="0,0,0,16"/>
-
-                    <TextBlock Text="4. AI Providers Supported" FontSize="15" FontWeight="Bold" Foreground="#6C63FF" Margin="0,0,0,6"/>
-                    <TextBlock Text="• Mistral, OpenAI (GPT-4o, etc.), DeepSeek (chat, reasoner), Claude 3.5, Google Gemini." TextWrapping="Wrap" Margin="0,0,0,4"/>
-                    <TextBlock Text="• Local LLMs: Ollama (http://localhost:11434/v1), LM Studio, LocalAI, vLLM via Custom Providers." TextWrapping="Wrap" Margin="0,0,0,16"/>
+            <!-- Language Switcher Buttons -->
+            <Border Grid.Column="1" Background="#18182E" CornerRadius="8" Padding="3" BorderBrush="#2D2D4A" BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="LangEnBtn" Content="🇬🇧 English" Click="OnLangEnClicked" Style="{StaticResource ModernBtn}" Background="#6C63FF" Foreground="White" FontSize="11" Padding="10,4" Margin="0,0,2,0"/>
+                    <Button x:Name="LangThBtn" Content="🇹🇭 ภาษาไทย" Click="OnLangThClicked" Style="{StaticResource ModernBtn}" Background="Transparent" Foreground="#A0A0C0" FontSize="11" Padding="10,4"/>
                 </StackPanel>
-            </ScrollViewer>
-        </Border>
+            </Border>
+        </Grid>
+
+        <!-- Body: Category Navigation Sidebar + Scrollable Content -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sidebar -->
+            <Border Grid.Column="0" Background="#141424" CornerRadius="10" BorderBrush="#252540" BorderThickness="1" Padding="8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="CategoryPanel">
+                        <Button x:Name="CatSnipBtn" Content="🎯 Snip &amp; Translate" Click="OnCatClicked" Tag="snip" Style="{StaticResource CategoryBtn}" Background="#252545" Foreground="#00F0FF" FontWeight="SemiBold"/>
+                        <Button x:Name="CatSetupBtn" Content="✨ 1-Click Free AI Setup" Click="OnCatClicked" Tag="setup" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatFreeWebBtn" Content="⚡ Free Web (No Key)" Click="OnCatClicked" Tag="free_web" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatAiVisionBtn" Content="👁️ AI Vision vs Local OCR" Click="OnCatClicked" Tag="vision" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatGlossaryBtn" Content="📖 Lore Glossary" Click="OnCatClicked" Tag="glossary" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatAutoBtn" Content="⚡ Auto-Translate Overlay" Click="OnCatClicked" Tag="auto" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatMangaBtn" Content="🎨 Manga &amp; Image Studio" Click="OnCatClicked" Tag="manga" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatChatBtn" Content="💬 Chat &amp; Memory" Click="OnCatClicked" Tag="chat" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatVisualsBtn" Content="🎨 Themes &amp; Customization" Click="OnCatClicked" Tag="visuals" Style="{StaticResource CategoryBtn}"/>
+                        <Button x:Name="CatShortcutsBtn" Content="⌨ Shortcuts &amp; Gaming Tips" Click="OnCatClicked" Tag="shortcuts" Style="{StaticResource CategoryBtn}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Main Content Container -->
+            <Border Grid.Column="2" Background="#151528" CornerRadius="10" Padding="20" BorderBrush="#252545" BorderThickness="1">
+                <ScrollViewer x:Name="ContentScrollViewer" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ContentContainer">
+                        <!-- Dynamically populated from code based on active language and category -->
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
 
         <!-- Footer -->
-        <Button Grid.Row="2" Content="Got it!" Click="OnCloseClicked" Style="{StaticResource ModernBtn}" HorizontalAlignment="Right" Margin="0,16,0,0"/>
+        <DockPanel Grid.Row="2" Margin="0,14,0,0" LastChildFill="False">
+            <TextBlock x:Name="FooterHintText" Text="💡 Pro Tip: Run as Administrator if translating games with aggressive anti-cheat." Foreground="#8888AA" FontSize="11" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" Content="Got it! / เข้าใจแล้ว" Click="OnCloseClicked" Style="{StaticResource ModernBtn}" Background="#00E5A0" Foreground="#0A0A14" FontWeight="Bold" Padding="20,7"/>
+        </DockPanel>
     </Grid>
 </Window>

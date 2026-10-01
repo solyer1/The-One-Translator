@@ -407,5 +407,8 @@ namespace TheOneTranslator.Models
 
         [JsonPropertyName("simple_mode")]
         public bool SimpleMode { get; set; } = false;
+
+        [JsonPropertyName("ui_language")]
+        public string UiLanguage { get; set; } = "en"; // "en" | "th"
     }
 }
