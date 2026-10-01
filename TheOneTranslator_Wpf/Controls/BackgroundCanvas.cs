@@ -110,6 +110,12 @@ namespace TheOneTranslator.Controls
         private readonly List<RoadsidePalmTree> _palmTrees = new();
         private double _nextPalmTreeTime = 4.0;
 
+        // Real-time audio visualizer data buffers
+        private readonly float[] _soundWaveBands = new float[TheOneTranslator.Services.AudioVisualizerService.BandCount];
+        private readonly float[] _soundWaveWaveform = new float[TheOneTranslator.Services.AudioVisualizerService.WaveformSamples];
+        private static readonly Typeface _soundWaveTypeface = new(new FontFamily("Segoe UI, Consolas, sans-serif"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        private static readonly Brush _soundWaveTextBrush;
+
         // Cached frozen pens & brushes for Sound Wave (Zero-allocation GPU hardware acceleration)
         private static readonly Brush _soundWaveBgBrush;
         private static readonly Pen _soundWaveGridPen;
@@ -166,6 +172,9 @@ namespace TheOneTranslator.Controls
 
         static BackgroundCanvas()
         {
+            _soundWaveTextBrush = new SolidColorBrush(Color.FromArgb(170, 0, 240, 255));
+            _soundWaveTextBrush.Freeze();
+
             _soundWaveBgBrush = new SolidColorBrush(Color.FromRgb(4, 8, 14));
             _soundWaveBgBrush.Freeze();
 
@@ -341,8 +350,32 @@ namespace TheOneTranslator.Controls
 
         public BackgroundCanvas()
         {
-            Loaded += (s, e) => CompositionTarget.Rendering += OnRendering;
-            Unloaded += (s, e) => CompositionTarget.Rendering -= OnRendering;
+            Loaded += (s, e) =>
+            {
+                CompositionTarget.Rendering += OnRendering;
+                CheckAndStartAudioVisualizer();
+            };
+            Unloaded += (s, e) =>
+            {
+                CompositionTarget.Rendering -= OnRendering;
+                TheOneTranslator.Services.AudioVisualizerService.Instance.Stop();
+            };
+        }
+
+        private void CheckAndStartAudioVisualizer()
+        {
+            string preset = _theme.BackgroundPreset ?? "Deep Space";
+            bool isSoundWave = (preset == "Sound Wave" || (_theme.CustomBgEnabled && _customPresets.TryGetValue(preset, out var cp) && cp.TryGetValue("type", out var t) && t?.ToString() == "waves"))
+                               && string.IsNullOrWhiteSpace(_cachedBgImagePath);
+
+            if (isSoundWave && _theme.FxOverlayEnabled && _isRunning)
+            {
+                TheOneTranslator.Services.AudioVisualizerService.Instance.Start();
+            }
+            else
+            {
+                TheOneTranslator.Services.AudioVisualizerService.Instance.Stop();
+            }
         }
 
         public void UpdateTheme(ThemeSettings theme, Dictionary<string, Dictionary<string, object>>? customPresets = null)
@@ -352,6 +385,8 @@ namespace TheOneTranslator.Controls
             {
                 _customPresets = customPresets;
             }
+
+            CheckAndStartAudioVisualizer();
 
             // Invalidate or reload image cache if image path changed
             if (_theme.BgImagePath != _cachedBgImagePath)
@@ -1488,6 +1523,17 @@ namespace TheOneTranslator.Controls
             // Dark professional audio laboratory base
             dc.DrawRectangle(_soundWaveBgBrush, null, new Rect(0, 0, w, h));
 
+            // Retrieve real-time desktop loopback audio data from WASAPI
+            Span<float> bands = _soundWaveBands;
+            Span<float> waveform = _soundWaveWaveform;
+            TheOneTranslator.Services.AudioVisualizerService.Instance.UpdateAndGetVisualization(
+                bands,
+                waveform,
+                out float smoothPeak,
+                out float audioActivity,
+                out float bass,
+                out float mid);
+
             // Oscilloscope fine calibration grid (Combined into 1 geometry for instant GPU draw)
             var gridGeo = new StreamGeometry();
             using (var ctx = gridGeo.Open())
@@ -1529,20 +1575,40 @@ namespace TheOneTranslator.Controls
             crossGeo.Freeze();
             dc.DrawGeometry(null, _soundWaveCrossPen, crossGeo);
 
+            // Live Audio Studio Status HUD readout in top-right
+            string statusText = audioActivity > 0.05f
+                ? $"LIVE AUDIO (WASAPI) • PEAK {(int)(smoothPeak * 100)}% • BASS {(int)(bass * 100)}%"
+                : "DESKTOP AUDIO: MONITORING (READY FOR PLAYBACK)";
+            var formattedText = new FormattedText(
+                statusText,
+                System.Globalization.CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                _soundWaveTypeface,
+                10.0,
+                _soundWaveTextBrush,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            dc.DrawText(formattedText, new Point(w - formattedText.Width - 24, 18));
+
             double cy = h / 2;
 
-            // Concentric audio pulse ripples expanding from center
-            double rPulse = ((_animationTime * 80.0) % (w * 0.45));
-            byte aPulse = (byte)Math.Clamp((1.0 - rPulse / (w * 0.45)) * 70, 0, 70);
+            // Concentric audio pulse ripples expanding from center, pulsating to live beats
+            double pulseSpeed = 60.0 + (smoothPeak * 160.0 * audioActivity);
+            double rPulse = ((_animationTime * pulseSpeed) % (w * 0.45));
+            byte maxAlpha = (byte)(35 + (smoothPeak * 185.0 * audioActivity));
+            byte aPulse = (byte)Math.Clamp((1.0 - rPulse / (w * 0.45)) * maxAlpha, 0, 220);
             if (aPulse > 0)
             {
-                var pulsePen = new Pen(new SolidColorBrush(Color.FromArgb(aPulse, 0, 240, 255)), 1.5);
+                Color rippleCol = Color.FromArgb(aPulse,
+                    (byte)Math.Clamp(smoothPeak * 220, 0, 255),
+                    (byte)Math.Clamp(240 - smoothPeak * 50, 140, 240),
+                    255);
+                var pulsePen = new Pen(new SolidColorBrush(rippleCol), 1.5 + (smoothPeak * 3.0 * audioActivity));
                 pulsePen.Freeze();
                 dc.DrawEllipse(null, pulsePen, new Point(w / 2, cy), rPulse, rPulse * 0.65);
             }
 
             // Dynamic Equalizer / Spectrum Frequency Bars along bottom (Combined into 1 batch geometry)
-            int bars = 36;
+            int bars = TheOneTranslator.Services.AudioVisualizerService.BandCount;
             double barW = (w - 40) / bars;
             var barGeo = new StreamGeometry();
             using (var ctx = barGeo.Open())
@@ -1550,9 +1616,11 @@ namespace TheOneTranslator.Controls
                 for (int i = 0; i < bars; i++)
                 {
                     double bx = 20 + i * barW;
-                    double freq = Math.Abs(Math.Sin(i * 0.32 + _animationTime * 3.2)) * 0.55
-                                + Math.Abs(Math.Cos(i * 0.68 - _animationTime * 2.2)) * 0.45;
-                    double barH = 12 + freq * (h * 0.16);
+                    float realBand = i < bands.Length ? bands[i] : 0f;
+                    double idleFreq = (Math.Abs(Math.Sin(i * 0.32 + _animationTime * 1.6)) * 0.55
+                                    + Math.Abs(Math.Cos(i * 0.68 - _animationTime * 1.1)) * 0.45) * 0.16;
+                    double combinedFreq = (realBand * audioActivity) + (idleFreq * (1.0 - audioActivity));
+                    double barH = 6 + combinedFreq * (h * 0.30);
                     double by = h - 20 - barH;
 
                     ctx.BeginFigure(new Point(bx + 1.5, by), true, true);
@@ -1567,18 +1635,20 @@ namespace TheOneTranslator.Controls
             double step = 4.0;
 
             // ==================== WAVE 3: Sub-Bass Wave (Emerald Green #00E5A0) ====================
+            // Dynamically swells and pulses with low-end sub-bass kick energy
+            double bassScale = 1.0 + (bass * 2.4 * audioActivity);
             var geo3 = new StreamGeometry();
             using (var ctx = geo3.Open())
             {
                 double y0 = cy +
-                    h * 0.11 * Math.Sin(_animationTime * 1.5 + 4.2) +
-                    h * 0.04 * Math.Sin(-_animationTime * 2.1);
+                    h * (0.09 * bassScale) * Math.Sin(_animationTime * 1.5 + 4.2) +
+                    h * (0.03 * bassScale) * Math.Sin(-_animationTime * 2.1);
                 ctx.BeginFigure(new Point(0, y0), false, false);
                 for (double x = step; x <= w + step; x += step)
                 {
                     double y = cy +
-                        h * 0.11 * Math.Sin(x * 0.014 + _animationTime * 1.5 + 4.2) +
-                        h * 0.04 * Math.Sin(x * 0.038 - _animationTime * 2.1);
+                        h * (0.09 * bassScale) * Math.Sin(x * 0.014 + _animationTime * 1.5 + 4.2) +
+                        h * (0.03 * bassScale) * Math.Sin(x * 0.038 - _animationTime * 2.1);
                     ctx.LineTo(new Point(x, y), true, false);
                 }
             }
@@ -1586,20 +1656,22 @@ namespace TheOneTranslator.Controls
             dc.DrawGeometry(null, _wave3Pen, geo3);
 
             // ==================== WAVE 2: Secondary Harmonic Wave (Neon Pink/Magenta #FF2A85) ====================
+            // Dynamically modulates with mid-range vocal & lead melody frequencies
+            double midScale = 1.0 + (mid * 2.2 * audioActivity);
             var geo2 = new StreamGeometry();
             using (var ctx = geo2.Open())
             {
                 double y0 = cy +
-                    h * 0.16 * Math.Sin(-_animationTime * 2.8 + 2.0) +
-                    h * 0.08 * Math.Sin(-_animationTime * 3.2) +
-                    h * 0.035 * Math.Cos(_animationTime * 1.6);
+                    h * (0.13 * midScale) * Math.Sin(-_animationTime * 2.8 + 2.0) +
+                    h * (0.06 * midScale) * Math.Sin(-_animationTime * 3.2) +
+                    h * 0.025 * Math.Cos(_animationTime * 1.6);
                 ctx.BeginFigure(new Point(0, y0), false, false);
                 for (double x = step; x <= w + step; x += step)
                 {
                     double y = cy +
-                        h * 0.16 * Math.Sin(x * 0.028 - _animationTime * 2.8 + 2.0) +
-                        h * 0.08 * Math.Sin(x * 0.065 - _animationTime * 3.2) +
-                        h * 0.035 * Math.Cos(x * 0.095 + _animationTime * 1.6);
+                        h * (0.13 * midScale) * Math.Sin(x * 0.028 - _animationTime * 2.8 + 2.0) +
+                        h * (0.06 * midScale) * Math.Sin(x * 0.065 - _animationTime * 3.2) +
+                        h * 0.025 * Math.Cos(x * 0.095 + _animationTime * 1.6);
                     ctx.LineTo(new Point(x, y), true, false);
                 }
             }
@@ -1609,21 +1681,27 @@ namespace TheOneTranslator.Controls
             dc.DrawGeometry(null, _wave2CorePen, geo2);
 
             // ==================== WAVE 1: Primary Lead Carrier Wave (Electric Cyan & Pure Core) ====================
+            // Renders the real-time live PCM audio oscilloscope waveform directly on the canvas!
             var geo1 = new StreamGeometry();
             using (var ctx = geo1.Open())
             {
-                double y0 = cy +
-                    h * 0.18 * Math.Sin(_animationTime * 2.5) +
-                    h * 0.07 * Math.Sin(_animationTime * 3.8) +
-                    h * 0.025 * Math.Sin(_animationTime * 5.2);
-                ctx.BeginFigure(new Point(0, y0), false, false);
-                for (double x = step; x <= w + step; x += step)
+                int pcmCount = waveform.Length;
+                double wStep = w / Math.Max(1, pcmCount - 1);
+                for (int i = 0; i < pcmCount; i++)
                 {
-                    double y = cy +
-                        h * 0.18 * Math.Sin(x * 0.022 + _animationTime * 2.5) +
-                        h * 0.07 * Math.Sin(x * 0.055 + _animationTime * 3.8) +
-                        h * 0.025 * Math.Sin(x * 0.12 + _animationTime * 5.2);
-                    ctx.LineTo(new Point(x, y), true, false);
+                    double x = i * wStep;
+                    float pcm = waveform[i];
+
+                    double idleWave = h * 0.15 * Math.Sin(x * 0.022 + _animationTime * 2.5) +
+                                      h * 0.06 * Math.Sin(x * 0.055 + _animationTime * 3.8) +
+                                      h * 0.02 * Math.Sin(x * 0.12 + _animationTime * 5.2);
+
+                    double realAudioWave = pcm * (h * 0.32) * (1.0 + smoothPeak * 0.6);
+
+                    double y = cy + (realAudioWave * audioActivity) + (idleWave * (1.0 - audioActivity));
+
+                    if (i == 0) ctx.BeginFigure(new Point(x, y), false, false);
+                    else ctx.LineTo(new Point(x, y), true, false);
                 }
             }
             geo1.Freeze();
