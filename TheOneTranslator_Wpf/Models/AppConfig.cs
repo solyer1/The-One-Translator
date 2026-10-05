@@ -410,5 +410,8 @@ namespace TheOneTranslator.Models
 
         [JsonPropertyName("ui_language")]
         public string UiLanguage { get; set; } = "en"; // "en" | "th"
+
+        [JsonPropertyName("show_response_time")]
+        public bool ShowResponseTime { get; set; } = true;
     }
 }

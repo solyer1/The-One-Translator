@@ -245,6 +245,12 @@ namespace TheOneTranslator.Views
             // Load AI Vision toggle state
             UpdateAiVisionButtonUi(_configService.Config.EnableAiVision);
 
+            // Load Show Response Time setting
+            if (ShowResponseTimeCheckBox != null)
+            {
+                ShowResponseTimeCheckBox.IsChecked = _configService.Config.ShowResponseTime;
+            }
+
             // Load Glossaries
             RefreshGlossaryUi();
 
@@ -805,6 +811,16 @@ namespace TheOneTranslator.Views
             }
         }
 
+        private void OnShowResponseTimeToggled(object sender, RoutedEventArgs e)
+        {
+            bool isChecked = ShowResponseTimeCheckBox?.IsChecked == true;
+            _configService.Config.ShowResponseTime = isChecked;
+            _configService.SaveConfig();
+            LogSystem(LocalizationService.Instance.IsThai
+                ? (isChecked ? "⏱️ เปิดแสดงเวลาตอบสนองของคำขอแล้ว" : "⏱️ ปิดการแสดงเวลาตอบสนองแล้ว")
+                : (isChecked ? "⏱️ Show response time turned ON" : "⏱️ Show response time turned OFF"));
+        }
+
         // ===================== AUTO-TRANSLATE AREA =====================
         private void OnAutoTranslateIntervalSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -1107,56 +1123,51 @@ namespace TheOneTranslator.Views
                     isFreeWeb = true;
                 }
 
-                if (_configService.Config.EnableAiVision && !isFreeWeb)
+                var requestStopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+                bool useAiVision = _configService.Config.EnableAiVision && !isFreeWeb;
+                SetStatus(useAiVision ? "AI VISION OCR..." : "READING OCR...", useAiVision ? "#00F0FF" : "#FFD166");
+
+                var ocrStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                var (recognizedText, usedVision) = await PerformHybridOcrAsync(croppedImage, pname, model, apiKey, ct);
+                ocrStopwatch.Stop();
+                double ocrMs = ocrStopwatch.Elapsed.TotalMilliseconds;
+
+                if (string.IsNullOrWhiteSpace(recognizedText) || !OcrService.IsTextLegible(recognizedText))
                 {
-                    // 1-Step Direct Vision Translation: Cuts network latency and queuing by ~50%
-                    SetStatus("AI VISION TRANSLATING...", "#00F0FF");
-                    var streamCard = CreateStreamingTranslationCard();
-
-                    string translation = await _aiService.TranslateImageDirectAsync(croppedImage, targetLang, pname, model, apiKey, ct);
-
-                    if (string.IsNullOrWhiteSpace(translation) || !OcrService.IsTextLegible(translation))
+                    if (useAiVision)
                     {
-                        LogWarning("⚠️ No readable dialogue text detected with AI Vision.");
-                        return;
+                        LogWarning("⚠️ No readable dialogue text detected with AI Vision OCR.");
                     }
-
-                    _lastTranslation = translation;
-                    LogOriginal("[Captured Region • AI Vision 1-Step Direct]");
-                    streamCard.finalizeText(translation);
-
-                    // Show floating HUD overlay beside selected region (in DIP space)
-                    int lifetime = _configService.Config.Theme.OcrOverlayLifetime;
-                    bool showCopyClose = _configService.Config.Theme.OcrShowCopyClose;
-                    var hud = new TranslationHudWindow(translation, "[AI Vision]", (int)selectedDipRect.Right + 12, (int)selectedDipRect.Top, lifetime, showCopyClose);
-                    hud.Show();
-                }
-                else
-                {
-                    SetStatus("READING OCR...", "#FFD166");
-                    var (recognizedText, usedVision) = await PerformHybridOcrAsync(croppedImage, pname, model, apiKey, ct);
-
-                    if (string.IsNullOrWhiteSpace(recognizedText) || !OcrService.IsTextLegible(recognizedText))
+                    else
                     {
                         LogWarning("⚠️ No readable text detected using Regular OCR. (Tip: Turn ON 'AI Vision OCR' in the sidebar for Thai, handwriting, and complex fonts).");
-                        return;
                     }
-
-                    LogOriginal(recognizedText);
-
-                    SetStatus("TRANSLATING...", "#FFD166");
-                    var streamCard = CreateStreamingTranslationCard();
-
-                    string translation = await _aiService.TranslateTextAsync(recognizedText, targetLang, pname, model, apiKey, onChunk: streamCard.appendChunk, cancellationToken: ct);
-                    _lastTranslation = translation;
-                    streamCard.finalizeText(translation);
-
-                    // Show floating HUD overlay beside selected region (in DIP space)
-                    int lifetime = _configService.Config.Theme.OcrOverlayLifetime;
-                    bool showCopyClose = _configService.Config.Theme.OcrShowCopyClose;
-                    var hud = new TranslationHudWindow(translation, recognizedText, (int)selectedDipRect.Right + 12, (int)selectedDipRect.Top, lifetime, showCopyClose);
-                    hud.Show();
+                    return;
                 }
+
+                // Log the real captured original text so user sees it in CAPTURED ORIGINAL
+                LogOriginal(recognizedText);
+
+                SetStatus("TRANSLATING...", "#FFD166");
+                var streamCard = CreateStreamingTranslationCard();
+                var transStopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+                string translation = await _aiService.TranslateTextAsync(recognizedText, targetLang, pname, model, apiKey, onChunk: streamCard.appendChunk, cancellationToken: ct);
+                transStopwatch.Stop();
+                requestStopwatch.Stop();
+
+                double transMs = transStopwatch.Elapsed.TotalMilliseconds;
+                double totalMs = requestStopwatch.Elapsed.TotalMilliseconds;
+
+                _lastTranslation = translation;
+                streamCard.finalizeText(translation, totalMs, ocrMs, transMs);
+
+                // Show floating HUD overlay beside selected region (in DIP space) with real recognized original text
+                int lifetime = _configService.Config.Theme.OcrOverlayLifetime;
+                bool showCopyClose = _configService.Config.Theme.OcrShowCopyClose;
+                var hud = new TranslationHudWindow(translation, recognizedText, (int)selectedDipRect.Right + 12, (int)selectedDipRect.Top, lifetime, showCopyClose);
+                hud.Show();
             }
             catch (OperationCanceledException)
             {
@@ -1256,11 +1267,13 @@ namespace TheOneTranslator.Views
             LogChatBubble("You", message, true);
             SetStatus("AI IS THINKING...", "#FFD166");
             var streamCard = CreateStreamingChatCard(pname);
+            var requestStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
             try
             {
                 string reply = await _aiService.ChatWithAiAsync(message, pname, model, apiKey, onChunk: streamCard.appendChunk);
-                streamCard.finalizeText(reply);
+                requestStopwatch.Stop();
+                streamCard.finalizeText(reply, requestStopwatch.Elapsed.TotalMilliseconds);
             }
             catch (Exception ex)
             {
@@ -1499,7 +1512,19 @@ namespace TheOneTranslator.Views
             ScrollToBottom();
         }
 
-        private (Border border, TextBlock contentBlock, Action<string> appendChunk, Action<string> finalizeText) CreateStreamingTranslationCard()
+        public delegate void FinalizeTranslationAction(string full, double? totalMs = null, double? ocrMs = null, double? transMs = null);
+        public delegate void FinalizeChatAction(string full, double? elapsedMs = null);
+
+        private static string FormatDuration(double ms)
+        {
+            if (ms < 1000.0)
+            {
+                return $"{ms:0}ms";
+            }
+            return $"{ms / 1000.0:0.00}s";
+        }
+
+        private (Border border, TextBlock contentBlock, Action<string> appendChunk, FinalizeTranslationAction finalizeText) CreateStreamingTranslationCard()
         {
             var border = new Border
             {
@@ -1536,6 +1561,26 @@ namespace TheOneTranslator.Views
 
             var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
 
+            var timeBadge = new Border
+            {
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#152822")),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            var timeText = new TextBlock
+            {
+                Text = "",
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                FontWeight = FontWeights.SemiBold
+            };
+            timeBadge.Child = timeText;
+
             var speakBtn = new Button
             {
                 Content = "🔊 Speak",
@@ -1561,6 +1606,7 @@ namespace TheOneTranslator.Views
             };
             copyBtn.Click += (s, e) => { try { Clipboard.SetText(contentBlock.Text); } catch { } };
 
+            btnPanel.Children.Add(timeBadge);
             btnPanel.Children.Add(speakBtn);
             btnPanel.Children.Add(copyBtn);
             headerGrid.Children.Add(btnPanel);
@@ -1581,12 +1627,31 @@ namespace TheOneTranslator.Views
                 });
             }
 
-            void finalize(string full)
+            void finalize(string full, double? totalMs = null, double? ocrMs = null, double? transMs = null)
             {
                 Dispatcher.Invoke(() =>
                 {
                     contentBlock.Text = full;
                     titleBlock.Text = "AI TRANSLATION:";
+
+                    if (_configService.Config.ShowResponseTime && totalMs.HasValue && totalMs.Value > 0)
+                    {
+                        timeText.Text = $"⏱️ {FormatDuration(totalMs.Value)}";
+                        if (ocrMs.HasValue && transMs.HasValue && ocrMs.Value > 0)
+                        {
+                            timeBadge.ToolTip = $"Response Time: {FormatDuration(totalMs.Value)}\n• OCR: {FormatDuration(ocrMs.Value)}\n• Translation: {FormatDuration(transMs.Value)}";
+                        }
+                        else
+                        {
+                            timeBadge.ToolTip = $"Response Time: {FormatDuration(totalMs.Value)} (from sending request to output printed)";
+                        }
+                        timeBadge.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        timeBadge.Visibility = Visibility.Collapsed;
+                    }
+
                     ScrollToBottom();
                 });
             }
@@ -1594,7 +1659,7 @@ namespace TheOneTranslator.Views
             return (border, contentBlock, append, finalize);
         }
 
-        private (Border border, TextBlock contentBlock, Action<string> appendChunk, Action<string> finalizeText) CreateStreamingChatCard(string sender)
+        private (Border border, TextBlock contentBlock, Action<string> appendChunk, FinalizeChatAction finalizeText) CreateStreamingChatCard(string sender)
         {
             var border = new Border
             {
@@ -1633,6 +1698,26 @@ namespace TheOneTranslator.Views
 
             var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
 
+            var timeBadge = new Border
+            {
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#181835")),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6C63FF")),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            var timeText = new TextBlock
+            {
+                Text = "",
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8C82FF")),
+                FontSize = Math.Max(9, GetLogFontSize() - 3),
+                FontWeight = FontWeights.SemiBold
+            };
+            timeBadge.Child = timeText;
+
             var speakBtn = new Button
             {
                 Content = "🔊 Speak",
@@ -1658,6 +1743,7 @@ namespace TheOneTranslator.Views
             };
             copyBtn.Click += (s, e) => { try { Clipboard.SetText(contentBlock.Text); } catch { } };
 
+            btnPanel.Children.Add(timeBadge);
             btnPanel.Children.Add(speakBtn);
             btnPanel.Children.Add(copyBtn);
             headerGrid.Children.Add(btnPanel);
@@ -1678,12 +1764,24 @@ namespace TheOneTranslator.Views
                 });
             }
 
-            void finalize(string full)
+            void finalize(string full, double? elapsedMs = null)
             {
                 Dispatcher.Invoke(() =>
                 {
                     contentBlock.Text = full;
                     titleBlock.Text = sender.ToUpperInvariant() + ":";
+
+                    if (_configService.Config.ShowResponseTime && elapsedMs.HasValue && elapsedMs.Value > 0)
+                    {
+                        timeText.Text = $"⏱️ {FormatDuration(elapsedMs.Value)}";
+                        timeBadge.ToolTip = $"Response Time: {FormatDuration(elapsedMs.Value)} (from sending request to output printed)";
+                        timeBadge.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        timeBadge.Visibility = Visibility.Collapsed;
+                    }
+
                     ScrollToBottom();
                 });
             }
@@ -1755,12 +1853,14 @@ namespace TheOneTranslator.Views
 
             SetStatus("TRANSLATING...", "#FFD166");
             var streamCard = CreateStreamingTranslationCard();
+            var requestStopwatch = System.Diagnostics.Stopwatch.StartNew();
 
             try
             {
                 string translation = await _aiService.TranslateTextAsync(text, targetLang, pname, model, apiKey, onChunk: streamCard.appendChunk, cancellationToken: ct);
+                requestStopwatch.Stop();
                 _lastTranslation = translation;
-                streamCard.finalizeText(translation);
+                streamCard.finalizeText(translation, requestStopwatch.Elapsed.TotalMilliseconds);
             }
             catch (OperationCanceledException)
             {
@@ -1852,43 +1952,45 @@ namespace TheOneTranslator.Views
                     isFreeWeb = true;
                 }
 
-                if (_configService.Config.EnableAiVision && !isFreeWeb)
+                var requestStopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+                bool useAiVision = _configService.Config.EnableAiVision && !isFreeWeb;
+                SetStatus(useAiVision ? "AI VISION OCR..." : "READING OCR...", useAiVision ? "#00F0FF" : "#FFD166");
+
+                var ocrStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                var (recognizedText, usedVision) = await PerformHybridOcrAsync(bmp, pname, model, apiKey, ct);
+                ocrStopwatch.Stop();
+                double ocrMs = ocrStopwatch.Elapsed.TotalMilliseconds;
+
+                if (string.IsNullOrWhiteSpace(recognizedText) || !OcrService.IsTextLegible(recognizedText))
                 {
-                    SetStatus("AI VISION TRANSLATING...", "#00F0FF");
-                    var streamCard = CreateStreamingTranslationCard();
-
-                    string translation = await _aiService.TranslateImageDirectAsync(bmp, targetLang, pname, model, apiKey, ct);
-
-                    if (string.IsNullOrWhiteSpace(translation) || !OcrService.IsTextLegible(translation))
+                    if (useAiVision)
                     {
-                        LogWarning("⚠️ No readable dialogue text detected in the dropped image with AI Vision.");
-                        return;
+                        LogWarning("⚠️ No readable dialogue text detected in the dropped image with AI Vision OCR.");
                     }
-
-                    _lastTranslation = translation;
-                    LogOriginal("[Dropped Image • AI Vision 1-Step Direct]");
-                    streamCard.finalizeText(translation);
-                }
-                else
-                {
-                    SetStatus("READING OCR...", "#FFD166");
-                    var (recognizedText, usedVision) = await PerformHybridOcrAsync(bmp, pname, model, apiKey, ct);
-
-                    if (string.IsNullOrWhiteSpace(recognizedText) || !OcrService.IsTextLegible(recognizedText))
+                    else
                     {
                         LogWarning("⚠️ No readable text detected in the dropped image using Regular OCR. (Tip: Turn ON 'AI Vision OCR' in the sidebar for Thai, handwriting, and complex fonts).");
-                        return;
                     }
-
-                    LogOriginal(recognizedText);
-
-                    SetStatus("TRANSLATING...", "#FFD166");
-                    var streamCard = CreateStreamingTranslationCard();
-
-                    string translation = await _aiService.TranslateTextAsync(recognizedText, targetLang, pname, model, apiKey, onChunk: streamCard.appendChunk, cancellationToken: ct);
-                    _lastTranslation = translation;
-                    streamCard.finalizeText(translation);
+                    return;
                 }
+
+                // Log the real captured original text so user sees it in CAPTURED ORIGINAL
+                LogOriginal(recognizedText);
+
+                SetStatus("TRANSLATING...", "#FFD166");
+                var streamCard = CreateStreamingTranslationCard();
+                var transStopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+                string translation = await _aiService.TranslateTextAsync(recognizedText, targetLang, pname, model, apiKey, onChunk: streamCard.appendChunk, cancellationToken: ct);
+                transStopwatch.Stop();
+                requestStopwatch.Stop();
+
+                double transMs = transStopwatch.Elapsed.TotalMilliseconds;
+                double totalMs = requestStopwatch.Elapsed.TotalMilliseconds;
+
+                _lastTranslation = translation;
+                streamCard.finalizeText(translation, totalMs, ocrMs, transMs);
             }
                 catch (OperationCanceledException)
                 {
@@ -2016,7 +2118,7 @@ namespace TheOneTranslator.Views
             }
         }
 
-        private void LogTranslation(string translated)
+        private void LogTranslation(string translated, double? elapsedMs = null)
         {
             _lastTranslation = translated;
             var border = new Border
@@ -2042,6 +2144,29 @@ namespace TheOneTranslator.Views
             });
 
             var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+
+            if (_configService.Config.ShowResponseTime && elapsedMs.HasValue && elapsedMs.Value > 0)
+            {
+                var timeBadge = new Border
+                {
+                    Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#152822")),
+                    BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(6, 2, 6, 2),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = $"Response Time: {FormatDuration(elapsedMs.Value)}"
+                };
+                timeBadge.Child = new TextBlock
+                {
+                    Text = $"⏱️ {FormatDuration(elapsedMs.Value)}",
+                    Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
+                    FontSize = Math.Max(9, GetLogFontSize() - 3),
+                    FontWeight = FontWeights.SemiBold
+                };
+                btnPanel.Children.Add(timeBadge);
+            }
 
             var speakBtn = new Button
             {
@@ -2265,6 +2390,11 @@ namespace TheOneTranslator.Views
             if (PromptStyleLabel != null) PromptStyleLabel.Text = loc.T("Prompt_Style_Header", "PROMPT STYLE");
             if (EditPromptsBtn != null) EditPromptsBtn.Content = loc.T("Btn_Edit_Prompts", "✏ Edit Prompts");
             if (TimeoutLabel != null) TimeoutLabel.Text = loc.T("Timeout_Header", "TIMEOUT");
+            if (ShowResponseTimeCheckBox != null)
+            {
+                ShowResponseTimeCheckBox.Content = loc.T("Show_Response_Time", "⏱️ Show Response Time");
+                ShowResponseTimeCheckBox.ToolTip = loc.T("Show_Response_Time_Tooltip", "Display the time it took to print output counting from sending the request (e.g. ⏱️ 1.24s)");
+            }
 
             // 7. Auto-translate settings
             if (AutoTranslateHeaderLabel != null) AutoTranslateHeaderLabel.Text = loc.T("Auto_Translate_Header", "⚡ AUTO-TRANSLATE AREA");

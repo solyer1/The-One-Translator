@@ -461,19 +461,31 @@ namespace TheOneTranslator.Services
                 }
                 else if (_configService.Config.EnableAiVision)
                 {
-                    string translation = await _aiService.TranslateImageDirectAsync(
+                    string recognizedText = await _aiService.RecognizeTextFromImageAsync(
                         capturedBmp,
-                        TargetLanguage,
                         CurrentProvider,
                         CurrentModel,
                         CurrentApiKey,
                         externalCt);
 
-                    if (!string.IsNullOrWhiteSpace(translation) && OcrService.IsTextLegible(translation))
+                    if (!string.IsNullOrWhiteSpace(recognizedText) && OcrService.IsTextLegible(recognizedText))
                     {
-                        _lastTranslatedText = translation;
-                        TranslationCompleted?.Invoke("[AI Vision]", translation);
-                        return true;
+                        string translation = await _aiService.TranslateTextAsync(
+                            recognizedText,
+                            TargetLanguage,
+                            CurrentProvider,
+                            CurrentModel,
+                            CurrentApiKey,
+                            onChunk: null,
+                            cancellationToken: externalCt);
+
+                        if (!string.IsNullOrWhiteSpace(translation))
+                        {
+                            _lastRecognizedText = recognizedText;
+                            _lastTranslatedText = translation;
+                            TranslationCompleted?.Invoke(recognizedText, translation);
+                            return true;
+                        }
                     }
                 }
                 else

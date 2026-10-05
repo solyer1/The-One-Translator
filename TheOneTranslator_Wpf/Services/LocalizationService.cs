@@ -101,6 +101,8 @@ namespace TheOneTranslator.Services
             { "Prompt_Style_Header", "สไตล์คำสั่ง (PROMPT)" },
             { "Btn_Edit_Prompts", "✏ แก้ไขคำสั่ง" },
             { "Timeout_Header", "หมดเวลาเชื่อมต่อ" },
+            { "Show_Response_Time", "⏱️ แสดงเวลาตอบสนอง" },
+            { "Show_Response_Time_Tooltip", "แสดงเวลาที่ใช้ตั้งแต่เริ่มส่งคำขอจนแสดงผลลัพธ์ (เช่น ⏱️ 1.24s)" },
             { "Manga_Prompt_Label", "คำสั่ง:" },
             { "Manga_Prompt_Tooltip", "เลือกสไตล์คำสั่งการแปล (บุคลิกตัวละคร/น้ำเสียง/พจนานุกรม) สำหรับมังงะสตูดิโอ" },
             { "Manga_Prompt_Edit_Tooltip", "แก้ไขหรือสร้างชุดคำสั่งแปลภาษาใหม่" },

@@ -135,6 +135,7 @@ namespace TheOneTranslator.Views.Dialogs
             LifetimeSlider.Value = theme.OcrOverlayLifetime;
             LifetimeLabel.Text = theme.OcrOverlayLifetime == 0 ? "∞ (Never)" : $"{theme.OcrOverlayLifetime}s";
             OcrShowCopyCloseCheckBox.IsChecked = theme.OcrShowCopyClose;
+            ShowResponseTimeCheckBox.IsChecked = _configService.Config.ShowResponseTime;
 
             if (theme.SidebarPosition == "right")
                 SidebarRightRadio.IsChecked = true;
@@ -690,6 +691,7 @@ namespace TheOneTranslator.Views.Dialogs
             theme.BgCardOpacity = CardOpacitySlider.Value;
             theme.OcrOverlayLifetime = (int)LifetimeSlider.Value;
             theme.OcrShowCopyClose = OcrShowCopyCloseCheckBox.IsChecked == true;
+            _configService.Config.ShowResponseTime = ShowResponseTimeCheckBox.IsChecked == true;
             theme.SidebarPosition = SidebarRightRadio.IsChecked == true ? "right" : "left";
 
             _configService.SaveConfig();

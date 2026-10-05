@@ -450,7 +450,8 @@
                         </Grid>
                         <Slider x:Name="LifetimeSlider" Minimum="0" Maximum="30" Value="8" ValueChanged="OnLifetimeChanged" Margin="0,0,0,8"/>
 
-                        <CheckBox x:Name="OcrShowCopyCloseCheckBox" Content="Show 'Copy &amp; Close' and 'Keep Open' action buttons on HUD" Margin="0,0,0,14"/>
+                        <CheckBox x:Name="OcrShowCopyCloseCheckBox" Content="Show 'Copy &amp; Close' and 'Keep Open' action buttons on HUD" Margin="0,0,0,8"/>
+                        <CheckBox x:Name="ShowResponseTimeCheckBox" Content="Show response time badge on translation &amp; chat cards (e.g. ⏱️ 1.24s)" Margin="0,0,0,14"/>
 
                         <Border Height="1" Background="#252545" Margin="0,0,0,14"/>
 
