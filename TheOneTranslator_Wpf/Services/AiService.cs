@@ -26,7 +26,7 @@ namespace TheOneTranslator.Services
         {
             _configService = configService;
             _contextManager = contextManager;
-            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(300) };
         }
 
         public string BuildPrompt(string text, string targetLang, string? promptName = null)

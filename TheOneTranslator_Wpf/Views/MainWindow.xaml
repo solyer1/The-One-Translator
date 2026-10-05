@@ -313,8 +313,8 @@
                                         <TextBlock x:Name="TimeoutLabel" Text="TIMEOUT" FontWeight="Bold" FontSize="11" Foreground="#8888AA" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="TimeoutValueLabel" Text="15s" FontSize="11" Foreground="#00E5A0" FontWeight="Bold" HorizontalAlignment="Right"/>
                                     </Grid>
-                                    <Slider x:Name="TimeoutSlider" Minimum="3" Maximum="60" Value="15" TickFrequency="1" IsSnapToTickEnabled="True" 
-                                            ValueChanged="OnTimeoutSliderChanged" Margin="0,0,0,10" ToolTip="Maximum seconds to wait for translation before timing out (3s - 60s)"/>
+                                    <Slider x:Name="TimeoutSlider" Minimum="3" Maximum="200" Value="15" TickFrequency="1" IsSnapToTickEnabled="True" 
+                                            ValueChanged="OnTimeoutSliderChanged" Margin="0,0,0,10" ToolTip="Maximum seconds to wait for translation before timing out (3s - 200s)"/>
 
                                     <CheckBox x:Name="ShowResponseTimeCheckBox" Content="⏱️ Show Response Time" Click="OnShowResponseTimeToggled" 
                                               Foreground="#A0A0C0" FontSize="11" Margin="0,0,0,12"

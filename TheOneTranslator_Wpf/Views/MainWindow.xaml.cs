@@ -222,7 +222,7 @@ namespace TheOneTranslator.Views
             PromptComboBox.SelectedItem = _configService.Config.SelectedPromptName;
 
             // Load timeout
-            int timeout = Math.Clamp(_configService.Config.TranslationTimeoutSeconds, 3, 60);
+            int timeout = Math.Clamp(_configService.Config.TranslationTimeoutSeconds, 3, 200);
             TimeoutSlider.Value = timeout;
             TimeoutValueLabel.Text = $"{timeout}s";
 

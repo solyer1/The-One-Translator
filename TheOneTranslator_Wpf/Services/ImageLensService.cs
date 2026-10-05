@@ -30,7 +30,7 @@ namespace TheOneTranslator.Services
             _aiService = aiService;
             _ocrService = ocrService;
             _configService = configService;
-            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(300) };
         }
 
         public Task<List<MangaTextBubble>> TranslateImageAsync(
