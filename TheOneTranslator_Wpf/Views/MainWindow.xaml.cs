@@ -1524,6 +1524,62 @@ namespace TheOneTranslator.Views
             return $"{ms / 1000.0:0.00}s";
         }
 
+        private static ToolTip CreateDarkToolTip(string content, string header, string accentHex = "#00E5A0")
+        {
+            var accentColor = (Color)ColorConverter.ConvertFromString(accentHex);
+            var tt = new ToolTip
+            {
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                VerticalOffset = 6,
+                HasDropShadow = true
+            };
+
+            var container = new Border
+            {
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#18182D")),
+                BorderBrush = new SolidColorBrush(accentColor),
+                BorderThickness = new Thickness(1.5),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 10, 12, 10),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = 12,
+                    ShadowDepth = 3,
+                    Opacity = 0.65
+                }
+            };
+
+            var sp = new StackPanel();
+            if (!string.IsNullOrEmpty(header))
+            {
+                sp.Children.Add(new TextBlock
+                {
+                    Text = header,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(accentColor),
+                    FontSize = 11,
+                    Margin = new Thickness(0, 0, 0, 6)
+                });
+            }
+
+            sp.Children.Add(new TextBlock
+            {
+                Text = content,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E8F0")),
+                FontSize = 11,
+                LineHeight = 16
+            });
+
+            container.Child = sp;
+            tt.Content = container;
+            return tt;
+        }
+
         private (Border border, TextBlock contentBlock, Action<string> appendChunk, FinalizeTranslationAction finalizeText) CreateStreamingTranslationCard()
         {
             var border = new Border
@@ -1570,14 +1626,31 @@ namespace TheOneTranslator.Views
                 Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
                 Visibility = Visibility.Collapsed
             };
+            ToolTipService.SetInitialShowDelay(timeBadge, 0);
+            ToolTipService.SetShowDuration(timeBadge, 45000);
+            ToolTipService.SetBetweenShowDelay(timeBadge, 0);
+
+            timeBadge.MouseEnter += (s, e) =>
+            {
+                timeBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1D3B31"));
+                timeBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#33FFBA"));
+            };
+            timeBadge.MouseLeave += (s, e) =>
+            {
+                timeBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#152822"));
+                timeBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0"));
+            };
+
             var timeText = new TextBlock
             {
                 Text = "",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                 FontSize = Math.Max(9, GetLogFontSize() - 3),
-                FontWeight = FontWeights.SemiBold
+                FontWeight = FontWeights.SemiBold,
+                IsHitTestVisible = false
             };
             timeBadge.Child = timeText;
 
@@ -1637,15 +1710,20 @@ namespace TheOneTranslator.Views
                     if (_configService.Config.ShowResponseTime && totalMs.HasValue && totalMs.Value > 0)
                     {
                         timeText.Text = $"⏱️ {FormatDuration(totalMs.Value)}";
-                        if (ocrMs.HasValue && transMs.HasValue && ocrMs.Value > 0)
-                        {
-                            timeBadge.ToolTip = $"Response Time: {FormatDuration(totalMs.Value)}\n• OCR: {FormatDuration(ocrMs.Value)}\n• Translation: {FormatDuration(transMs.Value)}";
-                        }
-                        else
-                        {
-                            timeBadge.ToolTip = $"Response Time: {FormatDuration(totalMs.Value)} (from sending request to output printed)";
-                        }
+                        string ttText = (ocrMs.HasValue && transMs.HasValue && ocrMs.Value > 0)
+                            ? $"• Total Duration: {FormatDuration(totalMs.Value)}\n• OCR Capture:    {FormatDuration(ocrMs.Value)}\n• AI Translation: {FormatDuration(transMs.Value)}\n\n💡 Click badge to log breakdown"
+                            : $"• Total Duration: {FormatDuration(totalMs.Value)}\n\n💡 Click badge to log breakdown";
+
+                        timeBadge.ToolTip = CreateDarkToolTip(ttText, "⏱️ Response Time Breakdown", "#00E5A0");
                         timeBadge.Visibility = Visibility.Visible;
+
+                        timeBadge.MouseDown += (s, e) =>
+                        {
+                            string logMsg = (ocrMs.HasValue && transMs.HasValue && ocrMs.Value > 0)
+                                ? $"⏱️ Response Time: Total {FormatDuration(totalMs.Value)} (OCR: {FormatDuration(ocrMs.Value)} • AI Translation: {FormatDuration(transMs.Value)})"
+                                : $"⏱️ Response Time: Total {FormatDuration(totalMs.Value)}";
+                            LogSystem(logMsg);
+                        };
                     }
                     else
                     {
@@ -1707,14 +1785,31 @@ namespace TheOneTranslator.Views
                 Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
                 Visibility = Visibility.Collapsed
             };
+            ToolTipService.SetInitialShowDelay(timeBadge, 0);
+            ToolTipService.SetShowDuration(timeBadge, 45000);
+            ToolTipService.SetBetweenShowDelay(timeBadge, 0);
+
+            timeBadge.MouseEnter += (s, e) =>
+            {
+                timeBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2C2652"));
+                timeBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9D95FF"));
+            };
+            timeBadge.MouseLeave += (s, e) =>
+            {
+                timeBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#181835"));
+                timeBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#6C63FF"));
+            };
+
             var timeText = new TextBlock
             {
                 Text = "",
                 Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8C82FF")),
                 FontSize = Math.Max(9, GetLogFontSize() - 3),
-                FontWeight = FontWeights.SemiBold
+                FontWeight = FontWeights.SemiBold,
+                IsHitTestVisible = false
             };
             timeBadge.Child = timeText;
 
@@ -1774,8 +1869,14 @@ namespace TheOneTranslator.Views
                     if (_configService.Config.ShowResponseTime && elapsedMs.HasValue && elapsedMs.Value > 0)
                     {
                         timeText.Text = $"⏱️ {FormatDuration(elapsedMs.Value)}";
-                        timeBadge.ToolTip = $"Response Time: {FormatDuration(elapsedMs.Value)} (from sending request to output printed)";
+                        string ttText = $"• Response Duration: {FormatDuration(elapsedMs.Value)}\n\n💡 Click badge to log breakdown";
+                        timeBadge.ToolTip = CreateDarkToolTip(ttText, "⏱️ AI Chat Latency", "#6C63FF");
                         timeBadge.Visibility = Visibility.Visible;
+
+                        timeBadge.MouseDown += (s, e) =>
+                        {
+                            LogSystem($"⏱️ AI Chat Response Time: {FormatDuration(elapsedMs.Value)}");
+                        };
                     }
                     else
                     {
@@ -2156,15 +2257,41 @@ namespace TheOneTranslator.Views
                     Padding = new Thickness(6, 2, 6, 2),
                     Margin = new Thickness(0, 0, 8, 0),
                     VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = $"Response Time: {FormatDuration(elapsedMs.Value)}"
+                    Cursor = Cursors.Hand
                 };
-                timeBadge.Child = new TextBlock
+                ToolTipService.SetInitialShowDelay(timeBadge, 0);
+                ToolTipService.SetShowDuration(timeBadge, 45000);
+                ToolTipService.SetBetweenShowDelay(timeBadge, 0);
+
+                timeBadge.MouseEnter += (s, e) =>
+                {
+                    timeBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1D3B31"));
+                    timeBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#33FFBA"));
+                };
+                timeBadge.MouseLeave += (s, e) =>
+                {
+                    timeBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#152822"));
+                    timeBadge.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0"));
+                };
+
+                var timeText = new TextBlock
                 {
                     Text = $"⏱️ {FormatDuration(elapsedMs.Value)}",
                     Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#00E5A0")),
                     FontSize = Math.Max(9, GetLogFontSize() - 3),
-                    FontWeight = FontWeights.SemiBold
+                    FontWeight = FontWeights.SemiBold,
+                    IsHitTestVisible = false
                 };
+                timeBadge.Child = timeText;
+
+                string ttText = $"• Total Duration: {FormatDuration(elapsedMs.Value)}\n\n💡 Click badge to log breakdown";
+                timeBadge.ToolTip = CreateDarkToolTip(ttText, "⏱️ Response Time Breakdown", "#00E5A0");
+
+                timeBadge.MouseDown += (s, e) =>
+                {
+                    LogSystem($"⏱️ Response Time: Total {FormatDuration(elapsedMs.Value)}");
+                };
+
                 btnPanel.Children.Add(timeBadge);
             }
 
