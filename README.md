@@ -12,7 +12,7 @@
 [![Audio DSP](https://img.shields.io/badge/Audio%20DSP-WASAPI%20512--pt%20FFT-FF2A85?style=flat-square)](#wasapi-fft)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](#license)
 
-[ภาพรวมโปรเจกต์](#overview) · [สถาปัตยกรรมระบบ](#architecture) · [จุดเด่นทางวิศวกรรม](#engineering) · [ตัวอย่าง Manga Studio](#showcase) · [โครงสร้างโปรเจกต์](#structure) · [การติดตั้งและรัน](#getting-started)
+[ภาพรวมระบบทั้งหมด](#overview) · [สถาปัตยกรรมระบบ](#architecture) · [จุดเด่นทางวิศวกรรม](#engineering) · [ตัวอย่าง Manga Studio](#showcase) · [โครงสร้างโปรเจกต์](#structure) · [การติดตั้งและรัน](#getting-started)
 
 <br/>
 
@@ -23,63 +23,89 @@
 ---
 
 <a id="overview"></a>
-## ภาพรวมโปรเจกต์ (Overview)
+## ภาพรวมของระบบทั้งหมด (Complete System Overview)
 
-**The One Translator** คือแอปพลิเคชันเดสก์ท็อปบน Windows สำหรับ **แปลภาษาหน้าจอ เกม PC (Fullscreen / Borderless), Visual Novel, มังงะดิบ (Raw Manga) และคอมิกแบบเรียลไทม์**
+**The One Translator** คือแพลตฟอร์มแปลภาษาบนเดสก์ท็อป Windows แบบครบวงจร ออกแบบมาสำหรับการ **แปลภาษาบนหน้าจอ, เกม PC (Fullscreen / Borderless), Visual Novel, มังงะดิบ (Raw Manga) และงานสนทนากับ AI** โดยรวม **6 ระบบย่อยหลัก** ไว้ในแอปพลิเคชันเดียว:
 
-โปรเจกต์นี้ถูกออกแบบมาเพื่อแก้ปัญหาของโปรแกรมแปลทั่วไปที่มักแย่ง Focus หน้าต่างเกม, แปลวนลูปซ้ำข้อความของตัวเอง, หรือบดบังภาพและตัวละครในเกม โดยผสานการทำงานระหว่าง **Windows OCR ท้องถิ่น (`Windows.Media.Ocr`)** ที่ความหน่วงต่ำ, **Multimodal Vision LLMs** และ **Manga & Image Lens Studio** สำหรับลบข้อความในบอลลูนด้วยอัลกอริทึมสุ่มสีพื้นหลังอัตโนมัติ (Adaptive Inpainting) พร้อมจัดวางตัวอักษรภาษาไทยและ CJK อย่างเป็นธรรมชาติ
+### สรุปองค์ประกอบทั้ง 6 ระบบย่อยของแอปพลิเคชัน
 
-> พัฒนาต่อยอดจากต้นแบบ Python / Tesseract (`v1–v4`) สู่สถาปัตยกรรม **Native C# / .NET 10 WPF** เต็มรูปแบบ รองรับ **Named Pipe IPC** แบบ Single-Instance, เมนูคลิกขวาบน Windows Explorer และตัวติดตั้ง **Inno Setup 6** แบบ Self-Contained
+| ระบบย่อย (Subsystem) | หน้าที่หลักและความสามารถของระบบ | โมดูลหลักที่รับผิดชอบ |
+| :--- | :--- | :--- |
+| **1. ระบบครอบภาพแปลทันที & Floating HUD** | กด Global Hotkey (`Ctrl+Shift+S` หรือปุ่มที่ตั้งเอง) เพื่อครอบพื้นที่ข้ามหลายหน้าจอ เลือกอ่านผ่าน **Local WinRT OCR** หรือ **AI Vision OCR** แล้วแสดงคำแปลทั้งในป๊อปอัป **HUD** (นับถอยหลัง/ปักหมุด Pin/คัดลอก/อ่านออกเสียง) และสตรีมหน้าหลัก | `HotkeyService`, `SnippingOverlayWindow`, `TranslationHudWindow`, `OcrService` |
+| **2. ระบบแปลหน้าจออัตโนมัติ (Live Overlay)** | เฝ้าดูพื้นที่เกม/VN แบบเรียลไทม์ (`Ctrl+Shift+A`, ปรับรอบตรวจ `0.5s–5.0s`) ป้องกันแปลวนลูป, สลับ **Google Lens Mode** / **Box Mode**, **6 รูปแบบ Mask**, **Ghost Click-Through**, **Peek Original**, ปรับขนาดปุ่ม 3 ระดับ และลาก-ย้ายกรอบ 8 ทิศทาง | `AutoTranslateService`, `AutoTranslateOverlayWindow`, `NativeMethods` |
+| **3. Manga & Image Lens Studio** | สตูดิโอแปลภาพและมังงะแบบแยกหน้าต่าง (`Ctrl+Shift+M`) รองรับจัดคิวหลายหน้า (**Batch Queue Translate All**), เปิดภาพจาก **คลิกขวา Windows Explorer**, **Drag & Drop** หรือ Clipboard, โหมด **Comic Bubble** (ลบคำ+สุ่มสีอัตโนมัติ) & **Google Lens (Pill)**, ดูเทียบ **Split View / Side-by-Side**, และ **Edit Mode** (แปรง, เส้น, เพิ่มกล่อง, ดูดสี, `Ctrl+Z` Undo Stack, Save All) | `ImageLensWindow`, `ImageLensService`, `MangaTextBubble` |
+| **4. แปลข้อความโดยตรง & AI Chat พร้อมบริบท** | แปลข้อความ/Clipboard และสนทนากับ AI แบบแยก **Multi-Session (`sessions.json`)** พร้อม **Context Token Budget**, **Auto-Summarize** สรุปความจำ, **Lore Glossary** คุมชื่อตัวละคร/คำศัพท์เฉพาะ, **Prompt Styles** ที่ปรับแต่งได้, Streaming Card และป้าย **Response Latency (`[⏱️]`)** | `MainWindow`, `AiService`, `ContextManager`, `SessionDialog`, `GlossaryDialog`, `PromptEditorDialog` |
+| **5. ปรับแต่ง UI, ภาษาไทย/อังกฤษ & Audio DSP** | สลับ **Simple Mode** (ใช้ฟรีไร้คีย์ / ตั้งค่า Gemini 1 คลิก) กับ **Pro Mode**, สลับเมนู **ไทย / English** ทันที, คู่มือ EN/TH ในตัว, อ่านออกเสียง **TTS**, และ **10 ธีมพื้นหลังเคลื่อนไหว** (รวม **Sound Wave** ที่ดักฟังเสียงจริงจาก Windows ด้วย WASAPI 512-pt FFT) + Adaptive Palette | `AppearanceDialog`, `BackgroundCanvas`, `AudioVisualizerService`, `LocalizationService`, `GuideDialog`, `SpeechService` |
+| **6. เชื่อมต่อ Windows OS & แพ็กเกจติดตั้ง** | ลงทะเบียนเมนูคลิกขวา **"Translate in Manga Studio"** บน Explorer (9 นามสกุลภาพ) ระดับ `HKCU` โดยไม่ต้องใช้สิทธิ์ Admin, ส่งพาธภาพเข้าโปรแกรมที่เปิดอยู่ด้วย **Named Pipe IPC**, แพ็กเกจ **Inno Setup 6** แบบ Self-Contained และหน้าเว็บ Landing/Docs | `ShellIntegrationService`, `SingleInstanceIpcService`, `ConfigService`, `installer.iss`, `build_installer.bat`, `docs/` |
+
+### เส้นทางการทำงานหลัก (End-to-End Workflows)
+
+1. **On-Demand Snip Workflow**: กด Hotkey → แคปหน้าจอเสมือนข้ามมอนิเตอร์ → อ่านข้อความด้วย `Windows.Media.Ocr` (เร็วระดับท้องถิ่น) หรือส่งภาพที่ปรับขนาด/Contrast ไปให้ Multimodal Vision AI → แสดงคำแปลบน Floating HUD และ Main Stream
+2. **Real-Time Game Auto-Translate Workflow**: ปักกรอบเหนือกล่องบทสนทนาในเกม → ซ่อนหน้าต่าง Overlay จากการแคปด้วย `WDA_EXCLUDEFROMCAPTURE` → คัดกรองเฟรมซ้ำด้วย `24×24` Pixel-Diff + Typewriter Debounce `220ms` → จัดกลุ่มบรรทัดด้วย Union-Find → วาดคำแปลทับตำแหน่งจริงพร้อมเปิดโหมดคลิกทะลุ (Ghost Mode)
+3. **Manga Studio & Explorer Integration Workflow**: คลิกขวาไฟล์ภาพใน Windows Explorer หรือลากไฟล์วาง → หากมี Instance เปิดอยู่จะส่งพาธผ่าน `TheOneTranslator_IPC_Pipe` เข้าคิวทันที → ตรวจจับบอลลูนและสุ่มสีพื้นหลัง (Percentile Inpainting) → แก้ไข/จัดหน้าด้วยเครื่องมือ Canvas (`Ctrl+Z`) และ Export เป็นไฟล์ภาพทั้งตอน
+4. **Text Translation & Context-Aware AI Chat Workflow**: พิมพ์/วางข้อความ → `ContextManager` ดึงประวัติสนทนาและบทสรุปภายใต้ Token Budget + แทรก Lore Glossary และ Prompt Style → `AiService` เรียก 1 ใน 12 Providers แบบ SSE Streaming → กรองแท็ก Reasoning/CoT และบันทึกสถิติเวลาประมวลผล
+
+> พัฒนาต่อยอดจากต้นแบบ Python / Tesseract (`v1–v4`) สู่สถาปัตยกรรม **Native C# / .NET 10 WPF** เต็มรูปแบบ ตั้งแต่ระบบ Kernel/Win32 Interop, Audio Signal Processing ไปจนถึง AI Orchestration และ Windows Deployment
 
 ---
 
 <a id="architecture"></a>
-## สถาปัตยกรรมระบบ (System Architecture)
+## สถาปัตยกรรมระบบแบบครบวงจร (System Architecture)
 
 ```mermaid
-flowchart TD
-    subgraph Inputs ["ช่องทางการรับข้อมูล (Triggers & Inputs)"]
-        HK["Win32 Global Hotkeys (RegisterHotKey / WndProc)"]
-        AT["Auto-Translate Monitor (SemaphoreSlim + Region Loop)"]
-        SH["Windows Explorer Shell (Open With / Context Menu)"]
-        UI["หน้าจอหลัก / Drag & Drop / Clipboard"]
+flowchart TB
+    subgraph Inputs ["1. ช่องทางรับคำสั่ง (User Triggers & Inputs)"]
+        HK["Global Hotkeys (Ctrl+Shift+S / A / M / H / C)"]
+        EXPL["Windows Explorer Right-Click / Drag & Drop"]
+        REGION["Selected Game / Screen Region Monitor"]
+        INPUTBOX["Direct Translate / Clipboard / AI Chat Box"]
     end
 
-    subgraph IPC ["การจัดการ Single-Instance"]
-        PIPE["Named Pipe IPC (TheOneTranslator_IPC_Pipe)"]
+    subgraph OSLayer ["2. การเชื่อมต่อระบบปฏิบัติการ (OS & IPC Layer)"]
+        PIPE["Named Pipe IPC (Single-Instance File Routing)"]
+        CAPTURE["ScreenCaptureService (Virtual Screen GDI+ / ExcludeFromCapture)"]
+        WASAPI["AudioVisualizerService (WASAPI Loopback 512-pt FFT)"]
+        CFG["ConfigService (config.json / sessions.json / Localization EN-TH)"]
     end
 
-    subgraph CaptureVision ["ระบบจับภาพและประมวลผลข้อความ"]
-        CAP["GDI+ Screen Capture (WDA_EXCLUDEFROMCAPTURE)"]
-        DIFF["24x24 Pixel-Diff & Typewriter Debounce 220ms"]
-        OCR["Windows.Media.Ocr + Union-Find จัดกลุ่มบอลลูน"]
-        IMGOPT["Bicubic Upscale + Contrast Matrix + JPEG 88"]
+    subgraph CoreEngine ["3. การวิเคราะห์ภาพ บริบท และ AI (Vision, Context & LLM Engine)"]
+        DIFF["Pixel-Diff 24x24 & Typewriter Debounce 220ms"]
+        OCR["OcrService (Windows.Media.Ocr + Union-Find Clustering)"]
+        LENS["ImageLensService (Percentile Color Sampling + GDI+ Inpaint)"]
+        CTX["ContextManager (Token Budget + Summaries + Lore Glossary)"]
+        ROUTER["AiService (12 Cloud/Local Providers + SSE Stream + CoT Filter)"]
     end
 
-    subgraph AIEngine ["ระบบเชื่อมต่อ AI และความจำบริบท"]
-        ROUTER["AiService (12 Providers + SSE Streaming + CoT Filter)"]
-        CTX["ContextManager (Token Budget + สรุปบทสนทนา + Glossary)"]
+    subgraph UIOutput ["4. ส่วนแสดงผลและเครื่องมือโต้ตอบ (Presentation & Tools)"]
+        DASH["MainWindow (Simple/Pro Mode + Streaming Cards + Latency Badge)"]
+        HUD["TranslationHudWindow (Auto-Close / Pin / Copy / TTS)"]
+        OVERLAY["AutoTranslateOverlayWindow (Lens/Box + 6 Masks + Ghost Mode)"]
+        STUDIO["Manga & Image Lens Studio (Batch Queue + Split View + Ctrl+Z Editor)"]
+        VISUAL["BackgroundCanvas (10 Procedural Themes + Sound Wave VSync)"]
+        TTS["SpeechService (Async System.Speech / SAPI TTS)"]
     end
 
-    subgraph Output ["การแสดงผล เสียง และตัวแก้ไขภาพ"]
-        HUD["Topmost HUD / Ghost Click-Through Overlay"]
-        STUDIO["Manga & Image Lens Studio (Inpainting + Ctrl+Z Editor)"]
-        AUDIO["AudioVisualizerService (WASAPI Loopback 36-Band FFT)"]
-        TTS["SpeechService (System.Speech + SAPI TTS)"]
-    end
+    HK --> CAPTURE
+    REGION --> DIFF
+    EXPL --> PIPE --> STUDIO
+    INPUTBOX --> CTX
 
-    HK --> CAP
-    AT --> CAP
-    SH --> PIPE --> STUDIO
-    UI --> ROUTER
-    CAP --> DIFF
+    CAPTURE --> DIFF
     DIFF -->|"Local OCR"| OCR --> CTX
-    DIFF -->|"AI Vision"| IMGOPT --> ROUTER
+    DIFF -->|"Manga Vision"| LENS --> ROUTER
+    DIFF -->|"AI Vision OCR"| ROUTER
+
+    CFG --> CTX
+    CFG --> VISUAL
+    WASAPI -->|"36-Band Audio"| VISUAL
+
     CTX --> ROUTER
+    ROUTER --> DASH
     ROUTER --> HUD
-    ROUTER --> STUDIO
-    ROUTER --> TTS
-    AUDIO -->|"CompositionTarget.Rendering"| UI
+    ROUTER --> OVERLAY
+    ROUTER --> LENS --> STUDIO
+    DASH --> TTS
+    HUD --> TTS
 ```
 
 ---
@@ -135,7 +161,7 @@ flowchart TD
 ความสามารถเสริมด้าน UI และการใช้งาน:
 - **หน้าตาโปรแกรมสองภาษา ไทย / อังกฤษ (`LocalizationService`)**: สลับภาษาเมนูได้ทันทีระหว่างภาษาไทยและภาษาอังกฤษ
 - **โหมด Simple และ Pro**: ผู้ใช้ทั่วไปสามารถเริ่มใช้งานผ่านโหมดฟรีไร้คีย์ หรือ 1-Click Free Gemini Setup ส่วนผู้ใช้ระดับสูงสามารถปรับแต่ง Endpoint, Prompt, Glossary และบริบทการคุยได้ละเอียด
-- **ธีมพื้นหลังเคลื่อนไหว (`BackgroundCanvas`)**: วาดกราฟิกด้วย GPU/WPF `DrawingContext` (*Deep Space*, *Aurora Borealis*, *Vaporwave*, *Sound Wave*, *Rainy Forest*, *Stormy Night*, *Cyberpunk Tokyo Rain*, *Animated Grid*, *Solid Dark/Gradient*) พร้อมปรับชุดสีอัตโนมัติตามธีม
+- **ธีมพื้นหลังเคลื่อนไหว (`BackgroundCanvas`)**: 10 ธีมในตัวที่วาดกราฟิกด้วย GPU/WPF `DrawingContext` (*Deep Space*, *Rainy Forest*, *Stormy Night*, *Cyberpunk Tokyo Rain*, *Vaporwave*, *Sound Wave*, *Aurora Borealis*, *Grid*, *Solid Dark*, *Solid Gradient*) พร้อม Adaptive Palette Syncing
 
 ---
 
